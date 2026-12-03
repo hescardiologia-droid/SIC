@@ -248,7 +248,6 @@ hr { border: 0; border-top: 1px solid var(--linea); margin: 18px 0 14px; }
 button.modulo { font: inherit; text-align: left; cursor: pointer; width: 100%; }
 .modulo { min-height: 150px; }
 .modulo .fila-mod { display: flex; align-items: center; justify-content: space-between; }
-.modulo .rayo { font-size: 16px; }
 .modulo .pie-mod { margin-top: auto; padding-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .modulo.atenuado { opacity: .62; }
 .modulo.atenuado:hover { opacity: .85; }
@@ -313,3 +312,28 @@ tr.alerta-fila td { background: #fffaf0; }
   table.matriz td.centro { text-align: left; display: flex; gap: 8px; align-items: center; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition: none !important; } }
+
+/* Arte de las tarjetas: diagonal con el logo de cada plataforma desvaneciéndose hacia el centro */
+.modulo { position: relative; overflow: hidden; isolation: isolate; }
+.modulo > :not(.arte) { position: relative; z-index: 1; }
+.arte { position: absolute; top: 0; right: 0; bottom: 0; width: 46%; pointer-events: none; opacity: 0; transition: opacity .45s ease; z-index: 0; }
+.arte.lista { opacity: 1; }
+.arte-img { position: absolute; inset: 0; background-repeat: no-repeat; background-size: 122% auto; background-position: left 58% center;
+  clip-path: polygon(34% 0, 100% 0, 100% 100%, 0 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 6%, rgba(0, 0, 0, .35) 38%, rgba(0, 0, 0, .9) 70%, #000);
+  mask-image: linear-gradient(to right, transparent 6%, rgba(0, 0, 0, .35) 38%, rgba(0, 0, 0, .9) 70%, #000);
+  transition: transform .35s ease; }
+.arte.n2 .arte-img { background-size: 64px, 64px; background-position: right 10px top 16px, right 40px bottom 16px; }
+.arte.n3 .arte-img { background-size: 58px, 58px, 58px; background-position: right 10px top 14px, right 44px center, right 10px bottom 14px; }
+.arte-linea { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; display: none; }
+.arte.lista .arte-linea { display: block; }
+.arte-linea line { stroke: #c9d1de; stroke-width: 2; vector-effect: non-scaling-stroke; transition: stroke .15s; }
+.modulo:hover .arte-linea line, .modulo:focus-visible .arte-linea line { stroke: var(--marca); }
+.modulo:hover .arte-img { transform: scale(1.04); }
+.modulo.oscuro .arte-linea line { stroke: rgba(255, 255, 255, .28); }
+.modulo.con-arte .fila-mod { display: none; }
+.modulo.con-arte .nombre, .modulo.con-arte .nota { max-width: 64%; }
+.modulo.con-arte .nombre { margin-top: 2px; }
+.modulo.atenuado .arte-img { filter: grayscale(1); }
+.ico.con-img { background-size: cover; background-position: center; color: transparent; }
+@media (max-width: 420px) { .arte { width: 44%; } .modulo.con-arte .nombre, .modulo.con-arte .nota { max-width: 70%; } }

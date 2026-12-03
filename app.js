@@ -394,6 +394,91 @@
     window.scrollTo(0, y);
   }
 
+  /* ============================== íconos de cada plataforma ==============================
+     Se toman directamente de la app de cada módulo (su carpeta icons/), sin subir nada a SIC.
+     Si un módulo no tiene ícono, la tarjeta queda con sus letras, como antes. */
+  const RUTAS_ICONO = ['icons/icon-512.png', 'icon-512.png', 'icons/icon-192.png'];
+  const iconos = {};
+  function baseDe(url) { return String(url || '').split('#')[0].split('?')[0].replace(/[^/]*$/, ''); }
+  function buscarIcono(url) {
+    const base = baseDe(url);
+    if (!/^https?:\/\//.test(base)) return Promise.resolve('');
+    if (!iconos[base]) {
+      iconos[base] = new Promise(function (resolver) {
+        let i = 0;
+        const probar = function () {
+          if (i >= RUTAS_ICONO.length) { resolver(''); return; }
+          const img = new Image();
+          const ruta = base + RUTAS_ICONO[i++];
+          img.onload = function () { resolver(ruta); };
+          img.onerror = probar;
+          img.src = ruta;
+        };
+        probar();
+      });
+    }
+    return iconos[base];
+  }
+  function fondoCss(rutas) { return rutas.map(function (r) { return 'url("' + r.replace(/["\\]/g, encodeURIComponent) + '")'; }).join(', '); }
+
+  /** Color de fondo del ícono (lo leen los bordes), para que la mitad de la tarjeta quede del color de la plataforma. */
+  const colores = {};
+  function colorDe(ruta) {
+    if (!colores[ruta]) {
+      colores[ruta] = new Promise(function (resolver) {
+        const img = new Image();
+        img.onload = function () {
+          try {
+            const lienzo = document.createElement('canvas');
+            lienzo.width = lienzo.height = 32;
+            const ctx = lienzo.getContext('2d');
+            ctx.drawImage(img, 0, 0, 32, 32);
+            const muestras = [[16, 2], [2, 16], [29, 16]].map(function (p) { return ctx.getImageData(p[0], p[1], 1, 1).data; })
+              .filter(function (v) { return v[3] > 220; });
+            const parecido = function (a, b) { return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 40; };
+            const c = muestras.filter(function (a) { return muestras.filter(function (b) { return parecido(a, b); }).length >= 2; })[0];
+            resolver(c ? 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')' : '');
+          } catch (e) { resolver(''); }   // ícono de otro dominio: sin color de fondo
+        };
+        img.onerror = function () { resolver(''); };
+        img.src = ruta;
+      });
+    }
+    return colores[ruta];
+  }
+
+  /** Mitad de la tarjeta, cortada en diagonal, con el logo de la plataforma desvaneciéndose hacia el centro. */
+  function arte(urls) {
+    const img = h('span', { class: 'arte-img' });
+    const capa = h('span', { class: 'arte', 'aria-hidden': 'true' }, img);
+    capa.insertAdjacentHTML('beforeend', '<svg class="arte-linea" viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="34" y1="-2" x2="0" y2="102"/></svg>');
+    Promise.all(urls.map(buscarIcono)).then(function (rutas) {
+      rutas = rutas.filter(String);
+      if (!rutas.length) return;
+      img.style.backgroundImage = fondoCss(rutas);
+      const mostrar = function () {
+        capa.classList.add('lista', 'n' + Math.min(rutas.length, 3));
+        if (capa.parentNode) capa.parentNode.classList.add('con-arte');
+      };
+      if (rutas.length > 1) { mostrar(); return; }
+      colorDe(rutas[0]).then(function (color) {
+        if (color) { img.style.backgroundColor = color; capa.classList.add('relleno'); }
+        mostrar();
+      });
+    });
+    return capa;
+  }
+
+  /** Cambia las letras de un .ico por el ícono real de la plataforma, si existe. */
+  function icoReal(el, url) {
+    buscarIcono(url).then(function (ruta) {
+      if (!ruta) return;
+      el.style.backgroundImage = fondoCss([ruta]);
+      el.classList.add('con-img');
+    });
+    return el;
+  }
+
   /* ============================== inicio ============================== */
   function estadoDe(m) {
     if (m.tipo !== 'plataforma') return null;
@@ -404,13 +489,14 @@
   function tarjetaModulo(m) {
     const est = estadoDe(m);
     const atenuado = m.estado === 'sin_cuenta' || m.estado === 'inactivo';
+    const directo = m.tipo === 'plataforma' && m.estado === 'directo' && m.sso;
     return h('button', { class: 'modulo' + (atenuado ? ' atenuado' : ''), onclick: function () { abrirModulo(m); },
       title: m.detalle || (m.tipo === 'plataforma' ? '' : 'Se abre sin usuario') },
-      h('div', { class: 'fila-mod' }, h('span', { class: 'ico t-' + m.tipo }, m.icono || m.nombre.slice(0, 2)),
-        m.tipo === 'plataforma' && m.estado === 'directo' && m.sso ? h('span', { class: 'rayo', 'aria-hidden': 'true' }, '⚡') : null),
+      arte([m.url]),
+      h('div', { class: 'fila-mod' }, h('span', { class: 'ico t-' + m.tipo }, m.icono || m.nombre.slice(0, 2))),
       h('span', { class: 'nombre' }, m.nombre),
       m.descripcion ? h('span', { class: 'nota' }, m.descripcion) : null,
-      h('span', { class: 'pie-mod' }, est ? h('span', { class: 'chip ' + est[0] }, est[1]) : h('span', { class: 'chip gris' }, 'Acceso libre'),
+      h('span', { class: 'pie-mod' }, est ? h('span', { class: 'chip ' + est[0] }, directo ? '⚡ ' : '', est[1]) : h('span', { class: 'chip gris' }, 'Acceso libre'),
         esAdmin() && m.detalle ? h('span', { class: 'tenue' }, ' ' + m.detalle) : null));
   }
 
@@ -437,6 +523,7 @@
     plataformas.forEach(function (m) { rejilla.appendChild(tarjetaModulo(m)); });
     if (formularios.length) {
       rejilla.appendChild(h('a', { class: 'modulo', href: '#/formularios' },
+        arte(formularios.slice(0, 3).map(function (f) { return f.url; })),
         h('div', { class: 'fila-mod' }, h('span', { class: 'ico t-formulario' }, 'FO')),
         h('span', { class: 'nombre' }, 'Formularios'),
         h('span', { class: 'nota' }, 'Solicitudes de estudio: abrir o copiar el enlace para compartir'),
@@ -444,6 +531,7 @@
     }
     if (esAdmin()) {
       rejilla.appendChild(h('a', { class: 'modulo oscuro', href: '#/admin' },
+        arte([location.href]),
         h('div', { class: 'fila-mod' }, h('span', { class: 'ico' }, 'AD')),
         h('span', { class: 'nombre' }, 'Administración'),
         h('span', { class: 'nota' }, 'Usuarios, contraseñas, módulos y permisos de SIC'),
@@ -453,7 +541,7 @@
     if (S.modulos.some(function (m) { return m.tipo === 'plataforma'; })) {
       c.appendChild(h('details', { class: 'leyenda' }, h('summary', null, '¿Qué significa cada estado?'),
         h('ul', null,
-          h('li', null, h('span', { class: 'chip ok' }, 'Entrada directa'), ' Entra sin volver a escribir su contraseña.'),
+          h('li', null, h('span', { class: 'chip ok' }, '⚡ Entrada directa'), ' Entra sin volver a escribir su contraseña.'),
           h('li', null, h('span', { class: 'chip gris' }, 'Iniciar sesión'), ' Tiene usuario, pero esta plataforma todavía no acepta la entrada directa.'),
           h('li', null, h('span', { class: 'chip alerta' }, 'Otra contraseña · iniciar sesión'), ' Su contraseña ahí es distinta a la de SIC.'),
           h('li', null, h('span', { class: 'chip azul' }, 'Por verificar'), ' Acceso nuevo: use "Verificar accesos".'),
@@ -476,7 +564,7 @@
     if (!forms.length) c.appendChild(h('div', { class: 'aviso alerta' }, 'No tiene formularios asignados.'));
     forms.forEach(function (f) {
       c.appendChild(h('section', { class: 'form-tarjeta' },
-        h('span', { class: 'ico t-formulario' }, f.icono || f.nombre.slice(0, 2)),
+        icoReal(h('span', { class: 'ico t-formulario' }, f.icono || f.nombre.slice(0, 2)), f.url),
         h('div', { class: 'form-info' }, h('h3', null, f.nombre), f.descripcion ? h('p', null, f.descripcion) : null,
           h('code', { class: 'enlace' }, f.url)),
         h('div', { class: 'acciones-ficha' },
@@ -698,7 +786,7 @@
         h('td', { class: 'nowrap', 'data-e': 'Orden' },
           h('button', { class: 'btn chico', disabled: i === 0, title: 'Subir', onclick: mover(-1) }, '↑'), ' ',
           h('button', { class: 'btn chico', disabled: i === total - 1, title: 'Bajar', onclick: mover(1) }, '↓')),
-        h('td', { class: 'c-pac' }, h('div', { class: 'mod-celda' }, h('span', { class: 'ico chico t-' + m.tipo }, m.icono),
+        h('td', { class: 'c-pac' }, h('div', { class: 'mod-celda' }, icoReal(h('span', { class: 'ico chico t-' + m.tipo }, m.icono), m.url),
           h('div', null, h('b', null, m.nombre), h('span', { class: 'tenue' }, m.id + (m.activo ? '' : ' · inactivo'))))),
         h('td', { 'data-e': 'Tipo' }, h('span', { class: 'chip gris' }, TIPO_CORTO[m.tipo] || m.tipo)),
         h('td', { 'data-e': 'Roles' }, m.roles.length ? m.roles.map(nombreRol).join(', ') : h('span', { class: 'tenue' }, 'Solo administrador')),
@@ -821,7 +909,7 @@
       cuerpo))));
     S.admin.modulos.forEach(function (m) {
       cuerpo.appendChild(h('tr', { class: m.activo ? '' : 'anulada' },
-        h('td', null, h('div', { class: 'mod-celda' }, h('span', { class: 'ico chico t-' + m.tipo }, m.icono), h('b', null, m.nombre))),
+        h('td', null, h('div', { class: 'mod-celda' }, icoReal(h('span', { class: 'ico chico t-' + m.tipo }, m.icono), m.url), h('b', null, m.nombre))),
         roles.map(function (r) {
           return h('td', { class: 'centro', 'data-e': r.nombre }, h('input', { type: 'checkbox', 'data-mod': m.id, 'data-rol': r.clave, checked: m.roles.indexOf(r.clave) >= 0, 'aria-label': m.nombre + ' · ' + r.nombre }));
         })));
