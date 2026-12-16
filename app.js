@@ -314,6 +314,7 @@
   function abrirEnNuevaPestana() { return (leer(LLAVE_ABRIR) || 'nueva') === 'nueva'; }
 
   function ir(url, ventana) {
+    url = conBarra(url);
     if (ventana && !ventana.closed) { try { ventana.opener = null; } catch (e) { /* nada */ } ventana.location.replace(url); return; }
     if (abrirEnNuevaPestana()) {
       const w = window.open(url, '_blank');
@@ -395,28 +396,70 @@
   }
 
   /* ============================== íconos de cada plataforma ==============================
-     Se toman directamente de la app de cada módulo (su carpeta icons/), sin subir nada a SIC.
-     Si un módulo no tiene ícono, la tarjeta queda con sus letras, como antes. */
-  const RUTAS_ICONO = ['icons/icon-512.png', 'icon-512.png', 'icons/icon-192.png'];
+     Se toman directamente de la app de cada módulo: primero de su manifest.webmanifest (el ícono que la
+     propia app declara) y, si no tiene, de las rutas de costumbre. Si no hay ícono, la tarjeta queda con letras. */
+  const RUTAS_ICONO = ['icons/icon-512.png', 'icon-512.png', 'img/icon-512.png', 'icons/icon-192.png'];
+  const LLAVE_ICONOS = 'sic_iconos';
   const iconos = {};
-  function baseDe(url) { return String(url || '').split('#')[0].split('?')[0].replace(/[^/]*$/, ''); }
+
+  /** Carpeta de la app: ".../ekg-ce" y ".../ekg-ce/#/x" → ".../ekg-ce/"; ".../app/index.html" → ".../app/". */
+  function baseDe(url) {
+    const u = String(url || '').split('#')[0].split('?')[0];
+    const ultimo = u.slice(u.lastIndexOf('/') + 1);
+    if (!ultimo) return u;
+    if (u.split('/').length <= 3) return u + '/';   // solo el dominio
+    return ultimo.indexOf('.') >= 0 ? u.slice(0, u.lastIndexOf('/') + 1) : u + '/';
+  }
+
+  /** Dirección con la barra final que espera GitHub Pages (".../ekg-ce#x" → ".../ekg-ce/#x"). */
+  function conBarra(url) {
+    const m = /^(https?:\/\/[^?#]*?)([?#].*)?$/.exec(String(url || ''));
+    if (!m) return url;
+    const ultimo = m[1].slice(m[1].lastIndexOf('/') + 1);
+    return ultimo && ultimo.indexOf('.') < 0 && m[1].split('/').length > 3 ? m[1] + '/' + (m[2] || '') : url;
+  }
+
+  function cargaImagen(ruta) {
+    return new Promise(function (ok, no) { const img = new Image(); img.onload = function () { ok(ruta); }; img.onerror = no; img.src = ruta; });
+  }
+
+  /** El ícono "any" más cercano a 512 px que declara el manifest de la app. */
+  function iconoDelManifest(base) {
+    return fetch(base + 'manifest.webmanifest', { cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error('sin manifest');
+      return r.json();
+    }).then(function (m) {
+      const lista = (m.icons || []).filter(function (i) { return i.src && !/maskable|monochrome/.test(i.purpose || '') || /any/.test(i.purpose || ''); });
+      const tam = function (i) { return Math.max.apply(null, String(i.sizes || '0').split(/\s+/).map(function (x) { return parseInt(x, 10) || 0; })); };
+      lista.sort(function (a, b) { return Math.abs(tam(a) - 512) - Math.abs(tam(b) - 512); });
+      if (!lista.length) throw new Error('sin íconos');
+      return new URL(lista[0].src, base + 'manifest.webmanifest').href;
+    });
+  }
+
+  function recordados() { try { return JSON.parse(leer(LLAVE_ICONOS) || '{}'); } catch (e) { return {}; } }
+  function recordar(base, ruta) {
+    const r = recordados();
+    r[base] = { r: ruta, t: Date.now() };
+    guardar(LLAVE_ICONOS, JSON.stringify(r));
+  }
+
   function buscarIcono(url) {
     const base = baseDe(url);
     if (!/^https?:\/\//.test(base)) return Promise.resolve('');
-    if (!iconos[base]) {
-      iconos[base] = new Promise(function (resolver) {
-        let i = 0;
-        const probar = function () {
-          if (i >= RUTAS_ICONO.length) { resolver(''); return; }
-          const img = new Image();
-          const ruta = base + RUTAS_ICONO[i++];
-          img.onload = function () { resolver(ruta); };
-          img.onerror = probar;
-          img.src = ruta;
-        };
-        probar();
-      });
-    }
+    if (iconos[base]) return iconos[base];
+    const buscar = function () {
+      let i = 0;
+      const probar = function () {
+        if (i >= RUTAS_ICONO.length) return Promise.resolve('');
+        return cargaImagen(base + RUTAS_ICONO[i++]).catch(probar);
+      };
+      return iconoDelManifest(base).then(cargaImagen).catch(probar).then(function (ruta) { recordar(base, ruta); return ruta; });
+    };
+    const previo = recordados()[base];
+    // Lo encontrado se recuerda un día en este equipo (si no encontró nada, una hora), para no buscarlo en cada visita.
+    const vigente = previo && Date.now() - previo.t < (previo.r ? 86400000 : 3600000);
+    iconos[base] = vigente ? (previo.r ? cargaImagen(previo.r).catch(buscar) : Promise.resolve('')) : buscar();
     return iconos[base];
   }
   function fondoCss(rutas) { return rutas.map(function (r) { return 'url("' + r.replace(/["\\]/g, encodeURIComponent) + '")'; }).join(', '); }
