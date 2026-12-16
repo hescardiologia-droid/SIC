@@ -377,7 +377,17 @@
   }
 
   function pintar() {
-    if (!S.token || !S.usuario) { pintarAcceso(); return; }
+    if (!S.usuario) {
+      if (!S.token) { pintarAcceso(); return; }
+      $app.textContent = '';
+      if (S.cargando || !S.error) { $app.appendChild(h('p', { class: 'cargando-inicial' }, 'Cargando…')); return; }
+      $app.appendChild(h('div', { class: 'acceso' }, h('div', { class: 'caja' },
+        h('img', { src: 'icons/icon-192.png', alt: '' }), h('h1', null, 'SIC'),
+        h('div', { class: 'aviso error' }, S.error),
+        h('button', { class: 'btn primario ancho', onclick: function () { iniciar(false); } }, 'Reintentar'),
+        h('button', { class: 'btn ancho', style: 'margin-top:10px', onclick: function () { cerrarSesion('', false); } }, 'Ingresar con otro usuario'))));
+      return;
+    }
     const y = window.scrollY;
     $app.textContent = '';
     if (S.usuario.debe_cambiar) {
@@ -444,23 +454,36 @@
     guardar(LLAVE_ICONOS, JSON.stringify(r));
   }
 
-  function buscarIcono(url) {
-    const base = baseDe(url);
-    if (!/^https?:\/\//.test(base)) return Promise.resolve('');
-    if (iconos[base]) return iconos[base];
+  /** Ícono que el administrador sube a SIC (carpeta iconos/, con el ID del módulo), para módulos sin ícono propio. */
+  function iconoPropio(id) { return id ? new URL('iconos/' + encodeURIComponent(id) + '.png', location.href).href : ''; }
+
+  /**
+   * m: { url, id }. Busca el ícono de la propia app y, si no tiene, iconos/<id>.png en SIC. Solo se busca dentro de
+   * apps del mismo sitio que SIC: a un servidor de la red del hospital (p. ej. Orthanc) no se le piden imágenes.
+   */
+  function buscarIcono(m) {
+    const base = baseDe(m.url);
+    const clave = base + '|' + (m.id || '');
+    if (iconos[clave]) return iconos[clave];
+    const mismoSitio = base.indexOf(location.origin + '/') === 0;
     const buscar = function () {
       let i = 0;
       const probar = function () {
-        if (i >= RUTAS_ICONO.length) return Promise.resolve('');
+        if (!mismoSitio || i >= RUTAS_ICONO.length) return Promise.reject();
         return cargaImagen(base + RUTAS_ICONO[i++]).catch(probar);
       };
-      return iconoDelManifest(base).then(cargaImagen).catch(probar).then(function (ruta) { recordar(base, ruta); return ruta; });
+      const propio = iconoPropio(m.id);
+      return (mismoSitio ? iconoDelManifest(base).then(cargaImagen) : Promise.reject())
+        .catch(probar)
+        .catch(function () { return propio ? cargaImagen(propio) : ''; })
+        .catch(function () { return ''; })
+        .then(function (ruta) { recordar(clave, ruta); return ruta; });
     };
-    const previo = recordados()[base];
+    const previo = recordados()[clave];
     // Lo encontrado se recuerda un día en este equipo (si no encontró nada, una hora), para no buscarlo en cada visita.
     const vigente = previo && Date.now() - previo.t < (previo.r ? 86400000 : 3600000);
-    iconos[base] = vigente ? (previo.r ? cargaImagen(previo.r).catch(buscar) : Promise.resolve('')) : buscar();
-    return iconos[base];
+    iconos[clave] = vigente ? (previo.r ? cargaImagen(previo.r).catch(buscar) : Promise.resolve('')) : buscar();
+    return iconos[clave];
   }
   function fondoCss(rutas) { return rutas.map(function (r) { return 'url("' + r.replace(/["\\]/g, encodeURIComponent) + '")'; }).join(', '); }
 
@@ -491,11 +514,11 @@
   }
 
   /** Mitad de la tarjeta, cortada en diagonal, con el logo de la plataforma desvaneciéndose hacia el centro. */
-  function arte(urls) {
+  function arte(mods) {
     const img = h('span', { class: 'arte-img' });
     const capa = h('span', { class: 'arte', 'aria-hidden': 'true' }, img);
     capa.insertAdjacentHTML('beforeend', '<svg class="arte-linea" viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="34" y1="-2" x2="0" y2="102"/></svg>');
-    Promise.all(urls.map(buscarIcono)).then(function (rutas) {
+    Promise.all(mods.map(buscarIcono)).then(function (rutas) {
       rutas = rutas.filter(String);
       if (!rutas.length) return;
       img.style.backgroundImage = fondoCss(rutas);
@@ -513,8 +536,8 @@
   }
 
   /** Cambia las letras de un .ico por el ícono real de la plataforma, si existe. */
-  function icoReal(el, url) {
-    buscarIcono(url).then(function (ruta) {
+  function icoReal(el, m) {
+    buscarIcono(m).then(function (ruta) {
       if (!ruta) return;
       el.style.backgroundImage = fondoCss([ruta]);
       el.classList.add('con-img');
@@ -535,7 +558,7 @@
     const directo = m.tipo === 'plataforma' && m.estado === 'directo' && m.sso;
     return h('button', { class: 'modulo' + (atenuado ? ' atenuado' : ''), onclick: function () { abrirModulo(m); },
       title: m.detalle || (m.tipo === 'plataforma' ? '' : 'Se abre sin usuario') },
-      arte([m.url]),
+      arte([m]),
       h('div', { class: 'fila-mod' }, h('span', { class: 'ico t-' + m.tipo }, m.icono || m.nombre.slice(0, 2))),
       h('span', { class: 'nombre' }, m.nombre),
       m.descripcion ? h('span', { class: 'nota' }, m.descripcion) : null,
@@ -566,7 +589,7 @@
     plataformas.forEach(function (m) { rejilla.appendChild(tarjetaModulo(m)); });
     if (formularios.length) {
       rejilla.appendChild(h('a', { class: 'modulo', href: '#/formularios' },
-        arte(formularios.slice(0, 3).map(function (f) { return f.url; })),
+        arte(formularios.slice(0, 3)),
         h('div', { class: 'fila-mod' }, h('span', { class: 'ico t-formulario' }, 'FO')),
         h('span', { class: 'nombre' }, 'Formularios'),
         h('span', { class: 'nota' }, 'Solicitudes de estudio: abrir o copiar el enlace para compartir'),
@@ -574,7 +597,7 @@
     }
     if (esAdmin()) {
       rejilla.appendChild(h('a', { class: 'modulo oscuro', href: '#/admin' },
-        arte([location.href]),
+        arte([{ url: location.href, id: '' }]),
         h('div', { class: 'fila-mod' }, h('span', { class: 'ico' }, 'AD')),
         h('span', { class: 'nombre' }, 'Administración'),
         h('span', { class: 'nota' }, 'Usuarios, contraseñas, módulos y permisos de SIC'),
@@ -607,7 +630,7 @@
     if (!forms.length) c.appendChild(h('div', { class: 'aviso alerta' }, 'No tiene formularios asignados.'));
     forms.forEach(function (f) {
       c.appendChild(h('section', { class: 'form-tarjeta' },
-        icoReal(h('span', { class: 'ico t-formulario' }, f.icono || f.nombre.slice(0, 2)), f.url),
+        icoReal(h('span', { class: 'ico t-formulario' }, f.icono || f.nombre.slice(0, 2)), f),
         h('div', { class: 'form-info' }, h('h3', null, f.nombre), f.descripcion ? h('p', null, f.descripcion) : null,
           h('code', { class: 'enlace' }, f.url)),
         h('div', { class: 'acciones-ficha' },
@@ -829,7 +852,7 @@
         h('td', { class: 'nowrap', 'data-e': 'Orden' },
           h('button', { class: 'btn chico', disabled: i === 0, title: 'Subir', onclick: mover(-1) }, '↑'), ' ',
           h('button', { class: 'btn chico', disabled: i === total - 1, title: 'Bajar', onclick: mover(1) }, '↓')),
-        h('td', { class: 'c-pac' }, h('div', { class: 'mod-celda' }, icoReal(h('span', { class: 'ico chico t-' + m.tipo }, m.icono), m.url),
+        h('td', { class: 'c-pac' }, h('div', { class: 'mod-celda' }, icoReal(h('span', { class: 'ico chico t-' + m.tipo }, m.icono), m),
           h('div', null, h('b', null, m.nombre), h('span', { class: 'tenue' }, m.id + (m.activo ? '' : ' · inactivo'))))),
         h('td', { 'data-e': 'Tipo' }, h('span', { class: 'chip gris' }, TIPO_CORTO[m.tipo] || m.tipo)),
         h('td', { 'data-e': 'Roles' }, m.roles.length ? m.roles.map(nombreRol).join(', ') : h('span', { class: 'tenue' }, 'Solo administrador')),
@@ -952,7 +975,7 @@
       cuerpo))));
     S.admin.modulos.forEach(function (m) {
       cuerpo.appendChild(h('tr', { class: m.activo ? '' : 'anulada' },
-        h('td', null, h('div', { class: 'mod-celda' }, icoReal(h('span', { class: 'ico chico t-' + m.tipo }, m.icono), m.url), h('b', null, m.nombre))),
+        h('td', null, h('div', { class: 'mod-celda' }, icoReal(h('span', { class: 'ico chico t-' + m.tipo }, m.icono), m), h('b', null, m.nombre))),
         roles.map(function (r) {
           return h('td', { class: 'centro', 'data-e': r.nombre }, h('input', { type: 'checkbox', 'data-mod': m.id, 'data-rol': r.clave, checked: m.roles.indexOf(r.clave) >= 0, 'aria-label': m.nombre + ' · ' + r.nombre }));
         })));
