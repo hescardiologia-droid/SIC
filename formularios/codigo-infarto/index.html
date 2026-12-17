@@ -1,0 +1,2108 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registro Código Infarto</title>
+
+<!-- Instalación como aplicación (PWA) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#b30000">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Código Infarto">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+
+<script src="https://unpkg.com/docx@7.7.0/build/index.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet"></link>
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+<script>
+window.CONFIG_NUBE = {
+  url:   "https://script.google.com/macros/s/AKfycby4cX6dBDDqB8LQnQIL-_hszJ74HRUVYqPfwOqIEJMgLLNzp-JXX-M2lIgiT3-WSTz6/exec",                   // URL de la aplicación web de Apps Script (termina en /exec)
+  token: "1593579810" 
+};
+</script>
+  
+<style>
+
+body{
+font-family: Arial, Helvetica, sans-serif;
+background:#f2f6fa;
+margin:0;
+padding:0;
+}
+
+.container{
+max-width:900px;
+margin:auto;
+background:white;
+padding:30px;
+margin-top:40px;
+border-radius:10px;
+box-shadow:0 0 10px rgba(0,0,0,0.1);
+}
+
+h1{
+text-align:center;
+color:#b30000;
+}
+
+h2{
+text-align:center;
+margin-bottom:30px;
+color:#444;
+}
+
+h3{
+color:#333;
+}
+
+h4{
+color:#333;
+}
+  
+label{
+font-weight:bold;
+display:block;
+margin-top:15px;
+}
+
+input, textarea{
+width:100%;
+padding:8px;
+margin-top:5px;
+border-radius:5px;
+border:1px solid #ccc;
+}
+
+.section{
+margin-top:25px;
+padding-top:10px;
+border-top:2px solid #eee;
+}
+
+button{
+margin-top:30px;
+padding:12px;
+border:none;
+background:#b30000;
+color:white;
+font-size:16px;
+border-radius:6px;
+cursor:pointer;
+width:100%;
+}
+
+button:hover{
+background:#800000;
+}
+
+.result{
+background:#eef3ff;
+padding:8px;
+border-radius:5px;
+margin-top:5px;
+}
+
+img{
+margin-top:10px;
+max-width:100%;
+border-radius:8px;
+}
+
+img_2{
+margin-top:10px;
+max-width:100%;
+border-radius:8px;
+}  
+
+.header{
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.logo{
+    width: 200px;
+    height: auto;
+}
+
+.header h1{
+    text-align: center;
+    font-size: 30px;
+    margin: 0;
+}
+
+/* Barra de autoguardado */
+.barra-guardado{
+display:flex;
+align-items:center;
+justify-content:space-between;
+gap:10px;
+flex-wrap:wrap;
+background:#f6f6f6;
+border:1px solid #e2e2e2;
+border-radius:6px;
+padding:8px 12px;
+margin-bottom:10px;
+font-size:14px;
+color:#555;
+}
+
+button.btn-sec{
+width:auto;
+margin-top:0;
+padding:8px 14px;
+font-size:14px;
+background:#555;
+}
+
+button.btn-sec:hover{
+background:#333;
+}
+
+.estado-nube{
+margin-top:10px;
+padding:8px;
+border-radius:5px;
+font-size:14px;
+background:#f6f6f6;
+}
+.estado-nube.ok{ background:#e6f6ea; color:#1d6b33; }
+.estado-nube.error{ background:#fdeaea; color:#8a1c1c; }
+
+/* Teléfonos */
+@media (max-width: 600px){
+.container{ margin-top:0; padding:16px; border-radius:0; }
+.header{ flex-direction:column; text-align:center; }
+.logo{ width:140px; }
+.header h1{ font-size:20px; }
+h2{ font-size:18px; margin-bottom:16px; }
+}
+input, textarea, select{ box-sizing:border-box; font-size:16px; }
+select{ width:100%; padding:8px; margin-top:5px; border-radius:5px; border:1px solid #ccc; background:#fff; }
+
+/* Aviso de instalación */
+.aviso-instalar{
+display:none; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+background:#fff4e5; border:1px solid #ffd59e; border-radius:6px;
+padding:8px 12px; margin-bottom:10px; font-size:14px; color:#6b4300;
+}
+
+/* Aviso de contraindicaciones (solo en pantalla, no va al Word) */
+.aviso-contra{
+display:none; margin-top:12px; padding:12px 14px;
+background:#fff4e5; border-left:5px solid #e08a00; border-radius:6px;
+color:#5a3a00; font-size:15px;
+}
+.aviso-contra strong{ display:block; margin-bottom:6px; }
+.aviso-contra ul{ margin:0; padding-left:20px; }
+
+/* Lista de verificación desplegable */
+.checklist{ position:relative; margin-top:5px; }
+button.checklist-boton{
+width:100%; margin:0; padding:9px 34px 9px 10px;
+background:#fff; color:#222; border:1px solid #ccc; border-radius:5px;
+font-size:15px; text-align:left; position:relative;
+}
+button.checklist-boton:hover{ background:#fafafa; }
+button.checklist-boton::after{
+content:"\25BE"; position:absolute; right:12px; top:50%; transform:translateY(-50%); color:#666;
+}
+.checklist-boton.vacio{ color:#888; }
+.checklist-panel{
+display:none; border:1px solid #ccc; border-top:none; border-radius:0 0 5px 5px;
+background:#fff; padding:6px 10px 10px; max-height:340px; overflow:auto;
+}
+.checklist.abierta .checklist-panel{ display:block; }
+.checklist-panel h5{ margin:10px 0 4px; color:#b30000; font-size:13px; text-transform:uppercase; }
+.checklist-panel label.check{
+display:flex; align-items:center; gap:10px;
+font-weight:normal; margin:0; padding:7px 4px; cursor:pointer; border-radius:4px;
+}
+.checklist-panel label.check:hover{ background:#f3f6fa; }
+.checklist-panel input[type=checkbox]{ width:18px; height:18px; margin:0; padding:0; flex:none; }
+.otro-caja{ display:none; }
+
+/* Enlace al módulo de consulta */
+.enlace-consulta{ margin:36px 0 0; padding-top:14px; border-top:1px solid #eee; text-align:center; font-size:14px; color:#777; }
+.enlace-consulta a{ color:#b30000; font-weight:bold; }
+.enlace-consulta span{ display:block; margin-top:2px; font-size:12.5px; }
+
+/* Editor de imágenes */
+button.btn-editar{ margin-top:8px; }
+.editor-modal{
+position:fixed; inset:0; z-index:9999;
+background:rgba(0,0,0,0.75);
+display:flex; align-items:center; justify-content:center;
+padding:10px; box-sizing:border-box;
+}
+.editor-caja{
+background:#fff; border-radius:10px; padding:16px;
+width:100%; max-width:950px; max-height:100%;
+overflow:auto; box-sizing:border-box;
+}
+.editor-caja h3{ margin:0 0 10px 0; }
+.editor-lienzo{
+display:flex; justify-content:center;
+background:#333; border-radius:6px; padding:6px; box-sizing:border-box;
+}
+#editorCanvas{ touch-action:none; cursor:crosshair; max-width:100%; }
+.editor-ayuda{ font-size:13px; color:#666; margin:8px 0 0 0; }
+.editor-controles{
+display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px;
+}
+.editor-controles label{
+display:flex; align-items:center; gap:6px;
+margin:0; font-weight:normal; font-size:14px;
+}
+.editor-controles input[type=range]{ width:170px; padding:0; margin:0; }
+.editor-acciones{ display:flex; gap:10px; justify-content:flex-end; margin-top:14px; }
+.editor-acciones button{ width:auto; margin-top:0; padding:10px 18px; }
+
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+<div class="header">
+
+    <img src="logo.jpg" class="logo">
+
+    <h1>
+    Presentación y evaluación de paciente con sospecha de Infarto Agudo al Miocardio Con Elevación ST
+    </h1>
+
+</div>
+
+<h2>Hospital Nacional El Salvador</h2>
+
+<div class="aviso-instalar" id="avisoInstalar">
+<span id="avisoInstalarTexto">Puede instalar este formulario como aplicación en su teléfono.</span>
+<span>
+<button type="button" class="btn-sec" id="btnInstalar" style="display:none" onclick="instalarApp()">Instalar aplicación</button>
+<button type="button" class="btn-sec" onclick="cerrarAvisoInstalar()">Ahora no</button>
+</span>
+</div>
+
+<div class="barra-guardado">
+<span id="estadoGuardado">Autoguardado activo: la información se conserva en este dispositivo aunque se cierre o recargue la página.</span>
+<button type="button" class="btn-sec" onclick="nuevoPaciente()">Nuevo paciente (limpiar formulario)</button>
+</div>
+
+<label>0. Fecha y hora de llamada</label>
+<input type="datetime-local" id="llamada">
+
+<label>1. Hospital que presenta</label>
+
+<select id="hospital" style="width:100%">
+
+<option></option>
+
+<option>Clinica Privada/Medico particular</option>
+<option>H.N. El Salvador</option>
+<option>H.N. "Dr. Juan Jose Fernandez", Zacamil</option>
+<option>H.N. "Dr. Luis Edmundo Vasquez", Chalatenango</option>
+<option>H.N. Neumologico "Dr. Jose Saldaña"</option>
+<option>H.N. Psiquiatrico "Dr. Jose Molina", Soyapango</option>
+<option>H.N. "Enf. Angelica Vidal", Ilopango</option>
+<option>H.N. "Nuestra Sra de Fatima", Cojutepeque</option>
+<option>H.N. "Dr. Francisco Menéndez", Ahuachapán</option>
+<option>H.N. "Dr. Jorge Mazzini Villacorta", Sonsonate</option>
+<option>H.N. "San Juan de Dios", Santa Ana</option>
+<option>H.N. "Dr. Arturo Morales", Metapán, Santa Ana</option>
+<option>H.N. De Chalchuapa, Santa Ana</option>
+<option>H.N. "San Rafael", Santa Tecla, La Libertad</option>
+<option>H.N. Nueva Concepcion, Chalatenango</option>
+<option>H.N. De Niños "Benjamin Bloom"</option>
+<option>H.N. De La Mujer "Dra. Maria Isabel Rodriguez"</option>
+<option>H.N. De Suchitoto, Cuscatlán</option>
+<option>H.N. "Santa Gertrudis", San Vicente</option>
+<option>H.N. "Santa Teresa", Zacatecoluca, La Paz</option>
+<option>H.N. "San Jerónimo Emiliani", Sensuntepeque</option>
+<option>H.N. "Dr. José Luís Saca", Ilobasco</option>
+<option>H.N. "San Pedro", Usulután</option>
+<option>H.N. De Jiquilisco, Usulután</option>
+<option>H.N. "Dr. Jorge Arturo Mena", Santiago de María</option>
+<option>H.N. "San Juan de Dios", San Miguel</option>
+<option>H.N. Nueva Guadalupe, San Miguel</option>
+<option>H.N. "Monseñor Oscar Arnulfo Romero y Galdámez", Ciudad Barrios</option>
+<option>H.N. "Dr. Héctor Antonio Hernández Flores", San Francisco Gotera</option>
+<option>H.N. De La Unión</option>
+<option>H.N. Santa Rosa de Lima</option>
+<option>H.N. Rosales</option>
+
+</select>
+
+<label>2. Médico que presenta</label>
+<input id="medico">
+
+<label>3. Teléfono de contacto</label>
+<input id="telefono">
+
+<h3>4. Datos de Identificación</h3>
+
+<label>Nombre del paciente</label>
+<input id="nombre">
+
+<label>Edad</label>
+<input id="edad">
+
+<label>Sexo</label>
+<select id="sexo" style="width:100%">
+
+<option></option>
+<option>MASCULINO</option>
+<option>FEMENINO</option>  
+
+</select>
+
+<label>Antecedentes médicos relevantes</label>
+<div class="checklist" id="antecedentesLista"></div>
+<div class="otro-caja" id="antecedentesOtroCaja">
+<label for="antecedentesOtro">Otros antecedentes (especifique)</label>
+<input id="antecedentesOtro">
+</div>
+  
+<label>5. Diagnóstico</label>
+
+<select id="diagnostico" multiple="multiple" style="width:100%">
+
+<option>IAMCEST SEPTAL</option>
+<option>IAMCEST ANTERIOR</option>
+<option>IAMCEST ANTERO-SEPTAL</option>
+<option>IAMCEST ANTERO-LATERAL</option>
+<option>IAMCEST ANTERIOR EXTENSO</option>
+<option>IAMCEST INFERIOR</option>
+<option>IAMCEST INFERIO-LATERAL</option>
+<option>IAMCEST INFERIO-POSTERIOR</option>
+<option>IAMCEST POSTERIOR</option>
+<option>IAMCEST POSTERIO-LATERAL</option>
+<option>IAMCEST LATERAL</option>
+<option>IAMCEST LATERAL BAJA</option>
+<option>IAMCEST LATERAL ALTA</option>
+<option>IAMCEST DERECHO</option>
+<option>IAM SIN E ST</option>
+  
+</select>
+
+<label>6. Día y hora de inicio del dolor</label>
+<input type="datetime-local" id="inicioDolor" onchange="calcularTiempoDolor()">
+
+<label>Tiempo desde inicio del dolor</label>
+<div class="result" id="tiempoDolor">No calculado</div>
+
+<label>Dia y Hora que llego al centro asistencial</label>
+<input type="datetime-local" id="fechaconsulta" onchange="calcularHoraContacto()">
+  
+<label>Tiempo desde el inicio del dolor al primer contacto medico</label>
+<div class="result" id="horaContacto">No calculado</div>
+  
+<div class="section">
+
+<h3>Electrocardiograma</h3>
+
+<label>Hora en que se tomo el EKG</label>
+<input type="datetime-local" id="fechaEkg" onchange="calcularHoraEkg()">
+  
+<label>Tiempo desde el PCM a la toma del EKG</label>
+<div class="result" id="horaEkg">No calculado</div>
+
+<label>Electrocardiograma Inicial</label>
+<input type="file" id="ekgFile" accept="image/*">
+
+<img id="ekgPreview" style="display:none">
+<button type="button" class="btn-sec btn-editar" id="ekgEditar" style="display:none" onclick="abrirEditor('ekgFile')">Editar imagen (girar / recortar)</button>
+
+</div>
+
+<div class="section">
+
+<h3>7. Manejo o estrategia a seguir</h3>
+
+<label for="Manejo">Estrategia a Seguir</label>
+<select id="Manejo" style="width:100%">
+
+<option></option>
+<option>ICP Primaria</option>
+<option>Estrategia farmaco invasiva + ICP (Se descarton contrindicaciones de trombolisis)</option>
+<option>ICP de Rescate</option>
+<option>Fuera de Protocolo</option>
+<option>ICP en IAM Sin Elevacion de ST</option>
+  
+</select>
+
+<div class="aviso-contra" id="avisoContraindicaciones">
+<strong>Se deben descartar las siguientes contraindicaciones de trombólisis:</strong>
+<ul>
+<li>Sangrado activo</li>
+<li>Cirugía reciente</li>
+<li>Hipertensión arterial severa</li>
+<li>ACV previo reciente</li>
+<li>Disección aórtica</li>
+<li>Trauma craneoencefálico</li>
+<li>Uso de anticoagulantes (ej. warfarina)</li>
+</ul>
+</div>
+  
+<label for="trombolitico">Trombolítico utilizado</label>
+
+<select id="trombolitico" name="trombolitico" onchange="mostrarOtro()">
+  <option value="">Seleccione una opción</option>
+  <option value="ALTEPLASA">ALTEPLASA</option>
+  <option value="TENECTEPLASA">TENECTEPLASA</option>
+  <option value="RETEPLAZA">RETEPLAZA</option>
+  <option value="ESTREPTOQUINASA">ESTREPTOQUINASA</option>
+  <option value="OTRO">OTRO</option>
+  <option value="NO SE TROMBOLIZO">NO SE TROMBOLIZO</option>
+</select>
+
+<br><br>
+
+<div id="otroTromboliticoDiv" style="display:none;">
+  <label for="otroTrombolitico">Especifique:</label>
+  <input type="text" id="otroTrombolitico" name="otroTrombolitico">
+</div>
+
+<label>Dia y Hora en que se inicio el trombolitico</label>
+<input type="datetime-local" id="fechatrombo" onchange="calcularHoraDolor(); calcularPcmtrombo()">
+  
+<label>Tiempo desde el inicio del dolor hasta la trombolisis</label>
+<div class="result" id="horaDolor">No calculado</div>
+
+<label>Tiempo desde el PCM hasta la trombolisis</label>
+<div class="result" id="pcmtrombo">No calculado</div>
+  
+<label>¿Exitosa?</label>
+<select id="exitosa" style="width:100%">
+
+<option></option>
+<option>SI</option>
+<option>NO</option>  
+
+</select>
+
+ <div class="section">
+  
+<label>Electrocardiograma Control o Post-trombolisis</label>
+<input type="file" id="ecgconFile" accept="image/*">
+
+<img id="ecgconPreview" style="display:none">
+<button type="button" class="btn-sec btn-editar" id="ecgconEditar" style="display:none" onclick="abrirEditor('ecgconFile')">Editar imagen (girar / recortar)</button>
+
+</div> 
+  
+<div class="section">
+
+<h3>8. Informacion del paciente</h3>
+
+<label>Peso</label>
+<input id="peso">
+
+<label>Altura</label>
+<input id="talla">
+  
+<label>DUI u Hoja de identificación</label>
+<input type="file" id="duiFile" accept="image/*">
+
+<img id="duiPreview" style="display:none">
+<button type="button" class="btn-sec btn-editar" id="duiEditar" style="display:none" onclick="abrirEditor('duiFile')">Editar imagen (girar / recortar)</button>
+
+<label>Reverso del DUI</label>
+<input type="file" id="reversoFile" accept="image/*">
+
+<img id="reversoPreview" style="display:none">
+<button type="button" class="btn-sec btn-editar" id="reversoEditar" style="display:none" onclick="abrirEditor('reversoFile')">Editar imagen (girar / recortar)</button> 
+
+</div>
+
+<div class="section">
+
+<h3>9. Síntomas actuales</h3>
+
+<label>Signos y síntomas</label>
+<div class="checklist" id="sintomasLista"></div>
+<div class="otro-caja" id="sintomasOtroCaja">
+<label for="sintomasOtro">Otros signos o síntomas (especifique)</label>
+<input id="sintomasOtro">
+</div>
+
+
+</div>
+
+<div class="section">
+
+<h3>10. Signos vitales</h3>
+
+<label>Frecuencia cardiaca</label>
+<input id="fc">
+
+<label>Frecuencia respiratoria</label>
+<input id="fr">
+  
+<label>Presión arterial</label>
+<input id="pa">
+
+<label>Saturación de oxígeno</label>
+<input id="spo2">
+
+<label>Llenado capilar</label>
+<input id="capilar">
+  
+<label>Clasificación Killip-Kimball</label>
+<select id="KILLIP" style="width:100%">
+
+<option></option>
+
+<option>I. SIN S&S DE IC</option>
+<option>II. IC LEVE</option>  
+<option>III. EDEMA AGUDO DE PULMON</option>
+<option>IV. SHOCK CARDIOGENICO</option>
+  
+</select>
+
+<label>Inestabilidad hemodinámica</label>
+<div style="display:flex; align-items:center; gap:10px;">
+
+<select id="ESTABILIDAD" style="width:100%">
+<option></option>
+
+<option>ESTABLE</option>
+<option>INESTABLE</option>  
+  
+</select>
+
+</div>
+
+<div class="section">
+
+<h3>11. Laboratorios</h3>
+
+<label>Troponina</label>
+<input id="troponina">
+
+<label>CKMB</label>
+<input id="ckmb">
+
+<label>Hemoglobina</label>
+<input id="hb">
+
+<label>Creatinina</label>
+<input id="creatinina">
+
+</div>
+
+<div class="section">
+
+<h3>12. Tratamiento actual</h3>
+
+<label>Dosis de carga</label>
+<div style="display:flex; align-items:center; gap:10px;">
+<select id="dosis" style="width:100%">
+<option></option>
+
+<option>SI</option>
+<option>NO</option>  
+
+</select>
+</div>
+  
+<label>Acido Acetilsalicilico</label>
+<input id="aspirina">
+
+<label>Clopidogrel</label>
+<input id="clopidogrel">
+
+<label>Otros</label>
+<textarea id="otros_tx"></textarea>
+
+</div>
+
+<div class="section">
+
+<h3>13. Logística y transporte</h3>
+<label>¿Necesita transporte?</label>
+<div style="display:flex; align-items:center; gap:10px;">
+<select id="transorte" style="width:100%">
+<option></option>
+
+<option>SI</option>
+<option>NO</option>  
+
+</select>
+</div>
+  
+<div class="section">
+
+<h3>14. Resolución</h3>
+
+<label for="resolucion">Resolución</label>
+<select id="resolucion" style="width:100%">
+<option value="">Seleccione la resolución</option>
+<option>ICP</option>
+<option>ICP Primaria</option>
+<option>ICP de rescate</option>
+<option>ICP post trombólisis</option>
+<option>Trombólisis y posterior ICP</option>
+</select>
+
+<label>Comentarios e indicaciones extras</label>
+<input id="comentarios">
+  
+</div>
+
+<div class="section">
+
+<h3>Datos del médico que atiende</h3>
+
+<label>Medico</label>
+<input id="dr_atiende">
+
+<label>Teléfono</label>
+<input id="tel_atiende">
+
+<label>Hora programada para cateterismo</label>
+<input id="arrivo">
+
+<label>Transporte</label>
+<select id="ambulancia" style="width:100%">
+
+<option></option>
+<option>Coordinado por medico referente</option>
+<option>Ya se solicito a centro coordinador del SEM</option>
+<option>Se solicita a centro coordinador del SEM</option>  
+
+</select> 
+
+
+<label>Destino</label>
+
+<select id="destino" style="width:100%" onchange="generarMensajePaciente()">
+    <option value="">Seleccione un destino</option>
+
+    <option value="Sala de Cateterismo HNES, por porton 1, sin pasar por Emergencias">
+        Sala de Cateterismo HNES, por porton 1, sin pasar por Emergencias
+    </option>
+
+    <option value="Unidad de Emergencia HNES y posterior ingreso a Servicio de Cardiologia">
+        Unidad de Emergencia HNES y posterior ingreso a Servicio de Cardiologia
+    </option>
+
+    <option value="Unidad de Emergencia HNES y posterior ingreso a Unidad de Cuidados Intensivos Coronarios">
+        Unidad de Emergencia HNES y posterior ingreso a Unidad de Cuidados Intensivos Coronarios
+    </option>
+</select>
+
+  
+<h4>EKG</h4>
+
+<img id="ekgFinal">
+
+<h4>EKG control o post-trombolisis</h4>
+
+<img id="ecgconFinal">
+
+<h5>DUI U Hoja de identificación</h5>
+
+<img id="duiFinal">
+
+<h5>Reverso del DUI</h5>
+
+<img id="reversoFinal">
+
+<button type="button" onclick="descargarDocx()">Descargar reporte en Word</button>
+
+<div id="estadoNube" class="estado-nube" style="display:none"></div>
+<button type="button" id="btnReintentar" class="btn-sec" style="display:none; margin-top:10px" onclick="reintentarEnvio()">Reintentar envío a la nube</button>
+</div>
+
+<h4>PARA MEDICO QUE PRESENTO EL CASO</h4>
+<div id="mensajePaciente" class="result"></div>
+<button type="button" onclick="generarMensajePaciente()">
+Generar mensaje para médico</button>
+  
+<h4>PARA CHAT DE CODIGO INFARTO</h4>
+<div id="mensajeChat" class="result"></div>
+<button type="button" onclick="generarMensajeChat()">
+Generar mensaje para chat</button>
+
+<p class="enlace-consulta">
+<a id="enlaceConsulta" href="../../../codigo-infarto/consulta/">Consulta de casos anteriores y estadísticas</a>
+<span id="notaConsulta">(requiere usuario y contraseña)</span>
+</p>
+<script>
+// Si en este equipo hay una sesión de SIC con acceso a los casos, el enlace entra por SIC, sin otra contraseña.
+(function(){
+  try {
+    var a = JSON.parse(localStorage.getItem("sic_accesos") || "{}");
+    if (!Object.keys(a).some(function(k){ return a[k].c === "modulos/casos-codigo-infarto/"; })) return;
+    document.getElementById("enlaceConsulta").href = "../../modulos/casos-codigo-infarto/";
+    document.getElementById("notaConsulta").textContent = "(entra con su sesión de SIC)";
+  } catch(e){}
+})();
+</script>
+  
+<!-- ================== EDITOR DE IMÁGENES ================== -->
+<div id="editorModal" class="editor-modal" style="display:none">
+<div class="editor-caja">
+<h3>Editar imagen</h3>
+<div class="editor-lienzo"><canvas id="editorCanvas"></canvas></div>
+<p class="editor-ayuda">Arrastre sobre la imagen para marcar el área a recortar. Arrastre dentro del recuadro para moverlo o desde una esquina para ajustarlo.</p>
+<div class="editor-controles">
+<button type="button" class="btn-sec" onclick="editorGirar(-90)">&#8634; Girar izquierda</button>
+<button type="button" class="btn-sec" onclick="editorGirar(90)">&#8635; Girar derecha</button>
+<label>Enderezar
+<input type="range" id="editorFino" min="-15" max="15" step="0.5" value="0" oninput="editorFinoCambio(this.value)">
+<span id="editorFinoVal">0°</span></label>
+<button type="button" class="btn-sec" onclick="editorQuitarRecorte()">Quitar recorte</button>
+<button type="button" class="btn-sec" onclick="editorRestablecer()">Volver a la original</button>
+</div>
+<div class="editor-acciones">
+<button type="button" class="btn-sec" onclick="editorCerrar()">Cancelar</button>
+<button type="button" onclick="editorGuardar()">Guardar cambios</button>
+</div>
+</div>
+</div>
+
+<script>
+
+function calcularTiempoDolor(){
+
+let inicio=document.getElementById("inicioDolor").value;
+
+if(!inicio) return;
+
+let inicioDate=new Date(inicio);
+let ahora=new Date();
+
+let diff=ahora-inicioDate;
+
+let horas=Math.floor(diff/3600000);
+let minutos=Math.floor((diff%3600000)/60000);
+
+document.getElementById("tiempoDolor").innerText=
+horas+" horas "+minutos+" minutos";
+
+}
+  
+
+function calcularHoraDolor() {
+
+  let inicio = document.getElementById("inicioDolor").value;
+  let trombo = document.getElementById("fechatrombo").value;
+
+  if (!inicio || !trombo) {
+    document.getElementById("horaDolor").innerText = "No calculado";
+    return;
+  }
+
+  let inicioDate = new Date(inicio);
+  let tromboDate = new Date(trombo);
+
+  let diff = tromboDate - inicioDate;
+
+  if (diff < 0) {
+    document.getElementById("horaDolor").innerText =
+      "Error: la trombólisis no puede ser antes del inicio del dolor";
+    return;
+  }
+
+  let horas = Math.floor(diff / 3600000);
+  let minutos = Math.floor((diff % 3600000) / 60000);
+
+  document.getElementById("horaDolor").innerText =
+    horas + " horas " + minutos + " minutos";
+}
+  
+function calcularPcmtrombo() {
+
+  let inicio = document.getElementById("fechaconsulta").value;
+  let trombo = document.getElementById("fechatrombo").value;
+
+  if (!inicio || !trombo) {
+    document.getElementById("pcmtrombo").innerText = "No calculado";
+    return;
+  }
+
+  let inicioDate = new Date(inicio);
+  let tromboDate = new Date(trombo);
+
+  let diff = tromboDate - inicioDate;
+
+  if (diff < 0) {
+    document.getElementById("pcmtrombo").innerText =
+      "Error: la trombólisis no puede ser antes del inicio del dolor";
+    return;
+  }
+
+  let horas = Math.floor(diff / 3600000);
+  let minutos = Math.floor((diff % 3600000) / 60000);
+
+  document.getElementById("pcmtrombo").innerText =
+    horas + " horas " + minutos + " minutos";
+}  
+
+function calcularHoraContacto() {
+
+  let inicio = document.getElementById("inicioDolor").value;
+  let trombo = document.getElementById("fechaconsulta").value;
+
+  if (!inicio || !trombo) {
+    document.getElementById("horaContacto").innerText = "No calculado";
+    return;
+  }
+
+  let inicioDate = new Date(inicio);
+  let tromboDate = new Date(trombo);
+
+  let diff = tromboDate - inicioDate;
+
+  if (diff < 0) {
+    document.getElementById("horaContacto").innerText =
+      "Error: el PCM no puede ser antes del inicio del dolor";
+    return;
+  }
+
+  let horas = Math.floor(diff / 3600000);
+  let minutos = Math.floor((diff % 3600000) / 60000);
+
+  document.getElementById("horaContacto").innerText =
+    horas + " horas " + minutos + " minutos";
+}
+
+function calcularHoraEkg() {
+
+  let inicio = document.getElementById("fechaconsulta").value;
+  let trombo = document.getElementById("fechaEkg").value;
+
+  if (!inicio || !trombo) {
+    document.getElementById("horaEkg").innerText = "No calculado";
+    return;
+  }
+
+  let inicioDate = new Date(inicio);
+  let tromboDate = new Date(trombo);
+
+  let diff = tromboDate - inicioDate;
+
+  if (diff < 0) {
+    document.getElementById("horaEkg").innerText =
+      "Error: el EKG no puede ser antes del PCM";
+    return;
+  }
+
+  let horas = Math.floor(diff / 3600000);
+  let minutos = Math.floor((diff % 3600000) / 60000);
+
+  document.getElementById("horaEkg").innerText =
+    horas + " horas " + minutos + " minutos";
+}  
+
+// ================== IMÁGENES ==================
+// Cada input de imagen -> [vista previa, imagen final]
+const IMG_FIELDS = {
+  ekgFile:     ["ekgPreview", "ekgFinal"],
+  ecgconFile:  ["ecgconPreview", "ecgconFinal"],
+  duiFile:     ["duiPreview", "duiFinal"],
+  reversoFile: ["reversoPreview", "reversoFinal"]
+};
+
+// Lee la imagen y la reduce (máx. 1800 px, JPEG) para que ocupe menos
+// espacio en el autoguardado, en el Word y en el envío a la nube.
+function leerImagen(file){
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        const max = 1800;
+        const escala = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * escala);
+        canvas.height = Math.round(img.height * escala);
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = () => reject(new Error("No se pudo leer la imagen"));
+      img.src = e.target.result;
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+function mostrarImagen(inputId, dataUrl){
+  const [previewId, finalId] = IMG_FIELDS[inputId];
+  const prev = document.getElementById(previewId);
+  prev.src = dataUrl;
+  prev.style.display = "block";
+  document.getElementById(finalId).src = dataUrl;
+  const btnEditar = document.getElementById(inputId.replace("File", "Editar"));
+  if(btnEditar) btnEditar.style.display = "block";
+}
+
+Object.keys(IMG_FIELDS).forEach(inputId => {
+  document.getElementById(inputId).addEventListener("change", async function(){
+    const file = this.files[0];
+    if(!file) return;
+    try {
+      const dataUrl = await leerImagen(file);
+      mostrarImagen(inputId, dataUrl);
+      await idbSet(inputId, dataUrl);
+      await idbSet(inputId + "_original", dataUrl); // para "Volver a la original"
+      mostrarEstadoGuardado();
+    } catch(err){
+      console.error(err);
+      alert("No se pudo cargar la imagen: " + err.message);
+    }
+  });
+});
+
+// ================== LISTAS DE VERIFICACIÓN ==================
+const LISTAS = {
+  antecedentes: {
+    prefijo: "ant_",
+    grupos: [{ titulo: null, opciones: [
+      "DM2", "HTA-c", "ERC", "ICC", "Fibrilación auricular previa",
+      "Bloqueo auriculoventricular previo", "Infarto previo", "Tabaquista",
+      "ACV previo", "Enfermedad valvular conocida", "Aneurisma o disección aórtica", "Otro"
+    ]}]
+  },
+  sintomas: {
+    prefijo: "sin_",
+    grupos: [
+      { titulo: "Signos", opciones: [
+        "Estertores", "Síncope", "Taquicardia", "Bradicardia", "Estado mental alterado",
+        "Llenado capilar mayor de 2 seg", "Cianosis", "Extremidades frías",
+        "Edema de miembros inferiores", "Vómitos"
+      ]},
+      { titulo: "Síntomas", opciones: [
+        "Disnea", "Dolor precordial", "Diaforesis", "Palpitaciones", "Náuseas", "Mareos"
+      ]},
+      { titulo: null, opciones: ["Otro"] }
+    ]
+  }
+};
+
+function crearChecklist(nombre){
+  const cfg = LISTAS[nombre];
+  const cont = document.getElementById(nombre + "Lista");
+  const boton = document.createElement("button");
+  boton.type = "button";
+  boton.className = "checklist-boton";
+  boton.onclick = () => cont.classList.toggle("abierta");
+  const panel = document.createElement("div");
+  panel.className = "checklist-panel";
+  let i = 0;
+  cfg.grupos.forEach(g => {
+    if(g.titulo){
+      const h = document.createElement("h5");
+      h.innerText = g.titulo;
+      panel.appendChild(h);
+    }
+    g.opciones.forEach(op => {
+      const lab = document.createElement("label");
+      lab.className = "check";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.id = cfg.prefijo + (i++);
+      cb.value = op;
+      cb.dataset.grupo = g.titulo || "";
+      cb.addEventListener("change", () => actualizarChecklist(nombre));
+      lab.appendChild(cb);
+      lab.appendChild(document.createTextNode(op));
+      panel.appendChild(lab);
+    });
+  });
+  cont.appendChild(boton);
+  cont.appendChild(panel);
+  actualizarChecklist(nombre);
+}
+
+function checksMarcados(nombre){
+  return Array.from(document.querySelectorAll("#" + nombre + "Lista input[type=checkbox]:checked"));
+}
+
+// Texto de los seleccionados; "Otro" se reemplaza por lo escrito
+function checklistValores(nombre, grupo){
+  return checksMarcados(nombre)
+    .filter(cb => grupo === undefined || cb.dataset.grupo === grupo)
+    .map(cb => cb.value === "Otro" ? (val(nombre + "Otro").trim() || "Otro") : cb.value);
+}
+
+function actualizarChecklist(nombre){
+  const marcados = checksMarcados(nombre).map(cb => cb.value);
+  const boton = document.querySelector("#" + nombre + "Lista .checklist-boton");
+  boton.innerText = marcados.length ? marcados.join(", ") : "Seleccione una o varias opciones";
+  boton.classList.toggle("vacio", !marcados.length);
+  document.getElementById(nombre + "OtroCaja").style.display = marcados.includes("Otro") ? "block" : "none";
+}
+
+function actualizarChecklists(){ Object.keys(LISTAS).forEach(actualizarChecklist); }
+
+Object.keys(LISTAS).forEach(crearChecklist);
+
+// cerrar la lista al tocar fuera de ella
+document.addEventListener("click", e => {
+  document.querySelectorAll(".checklist.abierta").forEach(c => {
+    if(!c.contains(e.target)) c.classList.remove("abierta");
+  });
+});
+
+// ================== AVISO DE CONTRAINDICACIONES ==================
+function mostrarAvisoContraindicaciones(){
+  const v = val("Manejo").toLowerCase();
+  document.getElementById("avisoContraindicaciones").style.display =
+    v.includes("farmaco invasiva") ? "block" : "none";
+}
+document.getElementById("Manejo").addEventListener("change", mostrarAvisoContraindicaciones);
+
+// ================== INSTALAR COMO APLICACIÓN ==================
+let eventoInstalar = null;
+const esStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+              (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+function avisoInstalarDescartado(){
+  try { return localStorage.getItem("ci_aviso_instalar") === "no"; } catch(e){ return false; }
+}
+function cerrarAvisoInstalar(){
+  document.getElementById("avisoInstalar").style.display = "none";
+  try { localStorage.setItem("ci_aviso_instalar", "no"); } catch(e){}
+}
+
+// Android / Chrome / Edge: el navegador ofrece la instalación
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  eventoInstalar = e;
+  if(avisoInstalarDescartado()) return;
+  document.getElementById("btnInstalar").style.display = "inline-block";
+  document.getElementById("avisoInstalar").style.display = "flex";
+});
+
+async function instalarApp(){
+  if(!eventoInstalar) return;
+  eventoInstalar.prompt();
+  await eventoInstalar.userChoice;
+  eventoInstalar = null;
+  document.getElementById("avisoInstalar").style.display = "none";
+}
+
+window.addEventListener("appinstalled", () => {
+  document.getElementById("avisoInstalar").style.display = "none";
+});
+
+// iPhone / iPad: Safari no tiene botón automático, se muestran instrucciones
+if(esIOS && !esStandalone && !avisoInstalarDescartado()){
+  document.getElementById("avisoInstalarTexto").innerText =
+    "Para instalar en iPhone: abra esta página en Safari, toque Compartir y luego “Agregar a inicio”.";
+  document.getElementById("avisoInstalar").style.display = "flex";
+}
+
+// Service worker: permite instalar y abrir el formulario aunque falle la señal
+if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(err => console.warn("SW:", err));
+  });
+}
+
+// ================== EDITOR: GIRAR / ENDEREZAR / RECORTAR ==================
+const editor = {
+  inputId: null,   // qué imagen se edita
+  img: null,       // imagen de partida
+  rot: 0,          // giro en pasos de 90°
+  fino: 0,         // enderezado fino (-15° a 15°)
+  rotado: null,    // lienzo con la imagen ya girada (tamaño real)
+  escala: 1,       // escala de pantalla
+  crop: null,      // {x,y,w,h} en píxeles de "rotado"
+  drag: null
+};
+
+function editorCargar(dataUrl){
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("No se pudo abrir la imagen"));
+    img.src = dataUrl;
+  });
+}
+
+async function abrirEditor(inputId){
+  const src = document.getElementById(IMG_FIELDS[inputId][1]).src;
+  if(!src || !src.startsWith("data:image")) return;
+  editor.inputId = inputId;
+  editor.img = await editorCargar(src);
+  editorReiniciarAjustes();
+  document.getElementById("editorModal").style.display = "flex";
+  document.body.style.overflow = "hidden";
+  editorConstruir();
+}
+
+function editorReiniciarAjustes(){
+  editor.rot = 0; editor.fino = 0; editor.crop = null;
+  document.getElementById("editorFino").value = 0;
+  document.getElementById("editorFinoVal").innerText = "0°";
+}
+
+function editorCerrar(){
+  document.getElementById("editorModal").style.display = "none";
+  document.body.style.overflow = "";
+  editor.img = null; editor.rotado = null; editor.drag = null;
+}
+
+// Dibuja la imagen girada en un lienzo del tamaño necesario (fondo blanco)
+function editorConstruir(){
+  const ang = (editor.rot + editor.fino) * Math.PI / 180;
+  const w = editor.img.width, h = editor.img.height;
+  const cos = Math.abs(Math.cos(ang)), sin = Math.abs(Math.sin(ang));
+  const W = Math.round(w * cos + h * sin), H = Math.round(w * sin + h * cos);
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, W, H);
+  ctx.translate(W / 2, H / 2);
+  ctx.rotate(ang);
+  ctx.drawImage(editor.img, -w / 2, -h / 2);
+  editor.rotado = c;
+  editor.crop = null; // al girar se reinicia el recorte
+  editorDibujar();
+}
+
+function editorDibujar(){
+  const r = editor.rotado;
+  if(!r) return;
+  const cv = document.getElementById("editorCanvas");
+  const cont = cv.parentElement;
+  const maxW = Math.max(200, cont.clientWidth - 12);
+  const maxH = Math.max(200, window.innerHeight * 0.6);
+  const s = Math.min(maxW / r.width, maxH / r.height, 1);
+  editor.escala = s;
+  cv.width = Math.round(r.width * s);
+  cv.height = Math.round(r.height * s);
+  const ctx = cv.getContext("2d");
+  ctx.drawImage(r, 0, 0, cv.width, cv.height);
+
+  if(editor.crop){
+    const x = editor.crop.x * s, y = editor.crop.y * s, w = editor.crop.w * s, h = editor.crop.h * s;
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(0, 0, cv.width, y);
+    ctx.fillRect(0, y + h, cv.width, cv.height - y - h);
+    ctx.fillRect(0, y, x, h);
+    ctx.fillRect(x + w, y, cv.width - x - w, h);
+    ctx.strokeStyle = "#ff3b3b";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(x, y, w, h);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#ff3b3b";
+    [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].forEach(([px, py]) => ctx.fillRect(px - 6, py - 6, 12, 12));
+  }
+}
+
+function editorGirar(grados){
+  editor.rot = (editor.rot + grados + 360) % 360;
+  editorConstruir();
+}
+
+function editorFinoCambio(v){
+  editor.fino = parseFloat(v) || 0;
+  document.getElementById("editorFinoVal").innerText = editor.fino + "°";
+  editorConstruir();
+}
+
+function editorQuitarRecorte(){
+  editor.crop = null;
+  editorDibujar();
+}
+
+async function editorRestablecer(){
+  let original = null;
+  try { original = await idbGet(editor.inputId + "_original"); } catch(e){}
+  if(original) editor.img = await editorCargar(original);
+  editorReiniciarAjustes();
+  editorConstruir();
+}
+
+// Punto del puntero en píxeles de la imagen girada
+function editorPunto(e){
+  const cv = document.getElementById("editorCanvas");
+  const rect = cv.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (cv.width / rect.width) / editor.escala;
+  const y = (e.clientY - rect.top) * (cv.height / rect.height) / editor.escala;
+  return {
+    x: Math.max(0, Math.min(editor.rotado.width, x)),
+    y: Math.max(0, Math.min(editor.rotado.height, y))
+  };
+}
+
+(function(){
+  const cv = document.getElementById("editorCanvas");
+
+  cv.addEventListener("pointerdown", e => {
+    if(!editor.rotado) return;
+    e.preventDefault();
+    cv.setPointerCapture(e.pointerId);
+    const p = editorPunto(e);
+    const c = editor.crop;
+    const tol = 22 / editor.escala; // margen para tocar una esquina
+
+    if(c){
+      const esquinas = [
+        {x: c.x, y: c.y, opuesta: {x: c.x + c.w, y: c.y + c.h}},
+        {x: c.x + c.w, y: c.y, opuesta: {x: c.x, y: c.y + c.h}},
+        {x: c.x, y: c.y + c.h, opuesta: {x: c.x + c.w, y: c.y}},
+        {x: c.x + c.w, y: c.y + c.h, opuesta: {x: c.x, y: c.y}}
+      ];
+      const esq = esquinas.find(q => Math.abs(q.x - p.x) < tol && Math.abs(q.y - p.y) < tol);
+      if(esq){ editor.drag = {modo: "nuevo", inicio: esq.opuesta}; return; }
+      if(p.x > c.x && p.x < c.x + c.w && p.y > c.y && p.y < c.y + c.h){
+        editor.drag = {modo: "mover", inicio: p, original: {...c}};
+        return;
+      }
+    }
+    editor.drag = {modo: "nuevo", inicio: p};
+    editor.crop = {x: p.x, y: p.y, w: 0, h: 0};
+  });
+
+  cv.addEventListener("pointermove", e => {
+    const d = editor.drag;
+    if(!d) return;
+    const p = editorPunto(e);
+    if(d.modo === "nuevo"){
+      editor.crop = {
+        x: Math.min(d.inicio.x, p.x), y: Math.min(d.inicio.y, p.y),
+        w: Math.abs(p.x - d.inicio.x), h: Math.abs(p.y - d.inicio.y)
+      };
+    } else {
+      const o = d.original, R = editor.rotado;
+      editor.crop = {
+        x: Math.max(0, Math.min(R.width - o.w, o.x + p.x - d.inicio.x)),
+        y: Math.max(0, Math.min(R.height - o.h, o.y + p.y - d.inicio.y)),
+        w: o.w, h: o.h
+      };
+    }
+    editorDibujar();
+  });
+
+  const terminar = () => {
+    if(!editor.drag) return;
+    editor.drag = null;
+    if(editor.crop && (editor.crop.w < 15 || editor.crop.h < 15)) editor.crop = null; // toque accidental
+    editorDibujar();
+  };
+  cv.addEventListener("pointerup", terminar);
+  cv.addEventListener("pointercancel", terminar);
+
+  window.addEventListener("resize", editorDibujar);
+  document.addEventListener("keydown", e => {
+    if(e.key === "Escape" && document.getElementById("editorModal").style.display === "flex") editorCerrar();
+  });
+})();
+
+async function editorGuardar(){
+  const R = editor.rotado;
+  if(!R) return;
+  const c = editor.crop || {x: 0, y: 0, w: R.width, h: R.height};
+  const out = document.createElement("canvas");
+  out.width = Math.max(1, Math.round(c.w));
+  out.height = Math.max(1, Math.round(c.h));
+  out.getContext("2d").drawImage(R, c.x, c.y, c.w, c.h, 0, 0, out.width, out.height);
+  const dataUrl = out.toDataURL("image/jpeg", 0.9);
+
+  const inputId = editor.inputId;
+  mostrarImagen(inputId, dataUrl);
+  editorCerrar();
+  try {
+    await idbSet(inputId, dataUrl);
+    mostrarEstadoGuardado();
+  } catch(err){ console.error(err); }
+}
+
+// ================== AUTOGUARDADO ==================
+// Texto y selecciones -> localStorage. Imágenes -> IndexedDB (más espacio).
+const DRAFT_KEY = "codigoInfarto_borrador_v1";
+let caseId = null;
+
+function nuevoCaseId(){
+  return "CI-" + Date.now().toString(36).toUpperCase() + "-" +
+         Math.random().toString(36).slice(2, 6).toUpperCase();
+}
+
+function idbOpen(){
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("codigoInfartoDB", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("imagenes");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbTx(modo, accion){
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("imagenes", modo);
+    const req = accion(tx.objectStore("imagenes"));
+    tx.oncomplete = () => resolve(req ? req.result : undefined);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+const idbSet   = (k, v) => idbTx("readwrite", s => s.put(v, k));
+const idbGet   = (k)    => idbTx("readonly",  s => s.get(k));
+const idbClear = ()     => idbTx("readwrite", s => s.clear());
+
+function camposFormulario(){
+  return document.querySelectorAll("input:not([type=file]), textarea, select");
+}
+
+function guardarBorrador(){
+  const datos = { _caseId: caseId, _guardado: new Date().toISOString() };
+  camposFormulario().forEach(el => {
+    if(!el.id) return;
+    datos[el.id] = el.type === "checkbox"
+      ? el.checked
+      : el.multiple
+        ? Array.from(el.selectedOptions).map(o => o.value)
+        : el.value;
+  });
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(datos));
+    mostrarEstadoGuardado();
+  } catch(err){
+    console.error(err);
+    document.getElementById("estadoGuardado").innerText =
+      "Atención: este navegador no permite el autoguardado (¿modo incógnito?).";
+  }
+}
+
+let timerGuardado;
+function programarGuardado(){
+  clearTimeout(timerGuardado);
+  timerGuardado = setTimeout(guardarBorrador, 300);
+}
+
+function mostrarEstadoGuardado(){
+  const hora = new Date().toLocaleTimeString("es-SV", {hour:"2-digit", minute:"2-digit", second:"2-digit"});
+  document.getElementById("estadoGuardado").innerText =
+    "Guardado automáticamente en este dispositivo a las " + hora + " (caso " + caseId + ")";
+}
+
+function restaurarBorrador(){
+  let datos = null;
+  try { datos = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch(e){}
+  if(!datos){ caseId = nuevoCaseId(); return; }
+
+  caseId = datos._caseId || nuevoCaseId();
+  Object.entries(datos).forEach(([id, valor]) => {
+    if(id.startsWith("_")) return;
+    const el = document.getElementById(id);
+    if(!el || el.type === "file") return;
+    if(el.type === "checkbox"){
+      el.checked = !!valor;
+    } else if(el.multiple && Array.isArray(valor)){
+      Array.from(el.options).forEach(o => o.selected = valor.includes(o.value));
+    } else {
+      el.value = valor;
+    }
+  });
+
+  // refrescar los select2 sin disparar más guardados
+  $("#hospital, #diagnostico").trigger("change.select2");
+  mostrarOtro();
+  actualizarChecklists();
+  mostrarAvisoContraindicaciones();
+  recalcularTiempos();
+  if(val("destino")) generarMensajePaciente();
+
+  const hora = datos._guardado ? new Date(datos._guardado).toLocaleString("es-SV") : "";
+  document.getElementById("estadoGuardado").innerText =
+    "Se recuperó el formulario guardado (" + hora + ", caso " + caseId + ")";
+}
+
+async function restaurarImagenes(){
+  for(const inputId of Object.keys(IMG_FIELDS)){
+    try {
+      const dataUrl = await idbGet(inputId);
+      if(dataUrl) mostrarImagen(inputId, dataUrl);
+    } catch(err){ console.error(err); }
+  }
+}
+
+async function nuevoPaciente(){
+  if(!confirm("¿Borrar todo el formulario e iniciar un paciente nuevo?\n\nAsegúrese de haber descargado y enviado el reporte del paciente actual.")) return;
+  try { localStorage.removeItem(DRAFT_KEY); } catch(e){}
+  try { await idbClear(); } catch(e){}
+  location.reload();
+}
+
+function recalcularTiempos(){
+  calcularTiempoDolor();
+  calcularHoraContacto();
+  calcularHoraEkg();
+  calcularHoraDolor();
+  calcularPcmtrombo();
+}
+
+// Minutos entre dos campos datetime-local (número para estadística)
+function minutosEntre(idInicio, idFin){
+  const a = val(idInicio), b = val(idFin);
+  if(!a || !b) return "";
+  const m = Math.round((new Date(b) - new Date(a)) / 60000);
+  return m >= 0 ? m : "";
+}
+
+function diagnosticosSeleccionados(){
+  return Array.from(document.getElementById("diagnostico").selectedOptions).map(o => o.value);
+}
+
+function tromboliticoTexto(){
+  return val("trombolitico") === "OTRO" ? val("otroTrombolitico") : val("trombolitico");
+}
+
+function val(id){
+return document.getElementById(id)?.value || "";
+}
+
+function check(id){
+return document.getElementById(id)?.checked;
+}
+
+
+function mostrarOtro() {
+  var seleccion = document.getElementById("trombolitico").value;
+  var campoOtro = document.getElementById("otroTromboliticoDiv");
+
+  if (seleccion === "OTRO") {
+    campoOtro.style.display = "block";
+  } else {
+    campoOtro.style.display = "none";
+  }
+}
+
+function mostrarOtro_contra() {
+  var seleccion = document.getElementById("contraindi").value;
+  var campoOtro = document.getElementById("siContraindiDiv");
+
+  if (seleccion === "SI") {
+    campoOtro.style.display = "block";
+  } else {
+    campoOtro.style.display = "none";
+  }
+}  
+  
+$(document).ready(function(){
+
+$('#diagnostico').select2({
+placeholder:"Seleccione diagnóstico(s)",
+allowClear:true
+});
+
+  
+});
+
+</script>
+
+<script>
+
+async function descargarDocx(){
+
+mostrarEstadoNube("Generando documento Word...", "");
+
+try {
+
+// 🔍 Verificar librerías
+if(!window.docx){
+alert("Error: docx.js no cargó");
+return;
+}
+
+if(typeof saveAs === "undefined"){
+alert("Error: FileSaver no cargó");
+return;
+}
+
+const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, ImageRun } = window.docx;
+
+// Helper diagnóstico
+function obtenerDiagnosticos(){
+let select = document.getElementById("diagnostico");
+return Array.from(select.selectedOptions).map(o => o.value);
+}
+
+// Helper para párrafos con saltos reales
+function textoConSaltos(texto){
+return texto.split("\n").map(line => new Paragraph(line));
+}
+
+let children = [];
+
+// TITULO
+children.push(
+new Paragraph({
+children: [
+new TextRun("REPORTE CÓDIGO INFARTO"),
+new TextRun({ text: val("nombre"), break: 1 })
+],
+heading: HeadingLevel.HEADING_1,
+alignment: AlignmentType.CENTER
+})
+);
+// FUNCIÓN SECCIÓN
+function addSection(title, content){
+
+children.push(
+new Paragraph({
+children: [
+new TextRun({
+text: title,
+bold: true,
+size: 28, // 
+color: "000000" // 
+})
+]
+})
+);
+
+content.split("\n").forEach(line=>{
+children.push(new Paragraph(line));
+});
+
+}
+
+// DATOS
+addSection("1. Datos de referencia:",
+"- Fecha y hora de la llamada: " + val("llamada") + "\n" +
+"- Hospital que presenta: " + val("hospital") + "\n" +
+"- Médico que refiere: " + val("medico") + "\n" +
+"- Teléfono de contacto: " + val("telefono") + "\n"
+);
+
+// PACIENTE
+addSection("2. Informacion del paciente:",
+"- Nombre: " + val("nombre") + "\n" +
+"- Edad: " + val("edad") + "\n" +
+"- Sexo: " + val("sexo") + "\n" +
+"- Peso: " + val("peso") + "\n" +
+"- Talla: " + val("talla") + "\n" +
+"- Antecedentes: " + (checklistValores("antecedentes").join(", ") || "Ninguno referido") + "\n"
+);
+
+// DIAGNOSTICO
+addSection("3. Diagnóstico: ",
+obtenerDiagnosticos().join(", ") + "\n"
+);
+
+// TIEMPO
+addSection("4. Tiempo de evolución",
+"Inicio: " + val("inicioDolor") + "\n" +
+"Tiempo: " + document.getElementById("tiempoDolor").innerText + "\n"
+);
+
+// TROMBOLISIS
+addSection("5. Manejo y estrategia a seguir",
+"Menejo o estrategia a seguir: " + val("Manejo") + "\n" +
+"Trombolítico utilizado: " + (val("trombolitico") === "OTRO" ? val("otroTrombolitico") : val("trombolitico")) + "\n" +
+"Hora de inicio de trombólisis: " + val("fechatrombo").replace("T"," ") + "\n" +
+"Con cuántas horas de dolor se trombolizó: " + document.getElementById("horaDolor").innerText + "\n" +
+"Exitosa: " + val("exitosa") + "\n"
+);
+
+// SIGNOS
+addSection("6. Signos Vitales",
+"Signos: " + checklistValores("sintomas", "Signos").join(", ") + "\n" +
+"Síntomas: " + checklistValores("sintomas", "Síntomas").join(", ") + "\n" +
+(checklistValores("sintomas", "").length ? "Otros: " + checklistValores("sintomas", "").join(", ") + "\n" : "") +
+"Frecuencia cardiaca: " + val("fc") + "\n" +
+"Presion arterial: " + val("pa") + "\n" +
+"Frecuencia respiratoria: " + val("fr") + "\n" +
+"Ssaturacion de Oxigeno: " + val("spo2") + "\n" +
+"Tiempo de llenado capilar: " + val("capilar") + "\n" +
+"Killip and Kimball: " + val("KILLIP") + "\n" +
+"Estabilidad hemodinamica: " + val("ESTABILIDAD") + "\n"
+);
+
+// ECG
+addSection("7. Electrocardiograma",
+"Hallazgos electrocardiograficos: " + "\n" +
+obtenerDiagnosticos().join(", ") + "\n"
+)
+
+// LABS
+addSection("8. Examenes de Laboratorios",
+"Troponina: " + val("troponina") + "\n" +
+"CKMB: " + val("ckmb") + "\n" +
+"Hb: " + val("hb") + "\n" +
+"Creatinina: " + val("creatinina") + "\n"
+);
+
+// TRATAMIENTO
+addSection("9. Tratamiento farmacologico al momento que se presenta:",
+"¿Se aplicacion dosis de carga?: " + val("dosis") + "\n" +
+"Acido AcetilSalicilico: " + val("aspirina") + "\n" +
+"Clopidogrel: " + val("clopidogrel") + "\n" +
+"Otros: " + val("otros_tx") + "\n"
+);
+
+// LOGISTICA
+addSection("10. Logística y transporte",
+"¿Necesita transporte? " + val("transorte") + val("ambulancia") + "\n"
+);
+
+// RESOLUCION
+addSection("11. Resolución",
+"Paciente se acepta para: " + val("resolucion") + "\n" +
+(val("comentarios") ? "Comentarios: " + val("comentarios") + "\n" : "")
+);
+
+// MEDICO
+addSection("12. Médico que atiende",
+"Medico: " + val("dr_atiende") + "\n" +
+"Tel: " + val("tel_atiende") + "\n"
+);
+
+// CONTROLES DE CALIDAD
+addSection("Control - Tiempos de Calidad",
+"Tiempo desde inicio del dolor al momento que se presenta el paciente para cateterismo cardiaco: " + document.getElementById("tiempoDolor").innerText + "\n" +
+"Tiempo desde el inicio del dolor al primer contacto medico: " + document.getElementById("horaContacto").innerText + "\n" +
+"Tiempo desde el inicio del dolor hasta la trombolisis: " + document.getElementById("horaDolor").innerText + "\n" +
+"Tiempo desde el PCM hasta la trombolisis: " + document.getElementById("pcmtrombo").innerText + "\n" +
+"Tiempo desde el PCM a la toma del EKG: " + document.getElementById("horaEkg").innerText + "\n"
+);           
+  
+// IMAGEN
+let ekgBase64 = document.getElementById("ekgFinal").src;
+
+if(ekgBase64 && ekgBase64.startsWith("data:image")){
+
+const img = new Image();
+img.src = ekgBase64;
+
+await new Promise(resolve => {
+  img.onload = resolve;
+});
+
+const canvas = document.createElement("canvas");
+const ctx = canvas.getContext("2d");
+
+canvas.width = img.width;
+canvas.height = img.height;
+
+ctx.drawImage(img, 0, 0);
+
+const fixedBase64 = canvas.toDataURL("image/jpeg");
+
+const base64_d = fixedBase64.split(",")[1];
+
+children.push(new Paragraph("Electrocardiograma inicial: "));
+
+children.push(
+new Paragraph({
+children: [
+new ImageRun({
+data: Uint8Array.from(atob(base64_d), c => c.charCodeAt(0)),
+transformation: { width: 600, height: Math.round(600 * img.height / img.width) }
+})
+]
+})
+);
+
+}
+
+let ecgconBase64 = document.getElementById("ecgconFinal").src;
+
+if(ecgconBase64 && ecgconBase64.startsWith("data:image")){
+
+const img = new Image();
+img.src = ecgconBase64;
+
+await new Promise(resolve => {
+  img.onload = resolve;
+});
+
+const canvas = document.createElement("canvas");
+const ctx = canvas.getContext("2d");
+
+canvas.width = img.width;
+canvas.height = img.height;
+
+ctx.drawImage(img, 0, 0);
+
+const fixedBase64 = canvas.toDataURL("image/jpeg");
+
+const base64_d = fixedBase64.split(",")[1];
+
+children.push(new Paragraph("Electrocardiograma control o post-trombolisis"));
+
+children.push(
+new Paragraph({
+children: [
+new ImageRun({
+data: Uint8Array.from(atob(base64_d), c => c.charCodeAt(0)),
+transformation: { width: 600, height: Math.round(600 * img.height / img.width) }
+})
+]
+})
+);
+
+}
+  
+let duiBase64 = document.getElementById("duiFinal").src;
+
+if(duiBase64 && duiBase64.startsWith("data:image")){
+
+const img = new Image();
+img.src = duiBase64;
+
+await new Promise(resolve => {
+  img.onload = resolve;
+});
+
+const canvas = document.createElement("canvas");
+const ctx = canvas.getContext("2d");
+
+canvas.width = img.width;
+canvas.height = img.height;
+
+ctx.drawImage(img, 0, 0);
+
+const fixedBase64 = canvas.toDataURL("image/jpeg");
+
+const base64_d = fixedBase64.split(",")[1];
+
+children.push(new Paragraph("DUI O hoja de ID:"));
+
+children.push(
+new Paragraph({
+children: [
+new ImageRun({
+data: Uint8Array.from(atob(base64_d), c => c.charCodeAt(0)),
+transformation: { width: 600, height: Math.round(600 * img.height / img.width) }
+})
+]
+})
+);
+
+}
+
+
+let reversoBase64 = document.getElementById("reversoFinal").src;
+
+if(reversoBase64 && reversoBase64.startsWith("data:image")){
+
+const img = new Image();
+img.src = reversoBase64;
+
+await new Promise(resolve => {
+  img.onload = resolve;
+});
+
+const canvas = document.createElement("canvas");
+const ctx = canvas.getContext("2d");
+
+canvas.width = img.width;
+canvas.height = img.height;
+
+ctx.drawImage(img, 0, 0);
+
+const fixedBase64 = canvas.toDataURL("image/jpeg");
+
+const base64_d = fixedBase64.split(",")[1];
+
+children.push(new Paragraph("Reverso del DUI:"));
+
+children.push(
+new Paragraph({
+children: [
+new ImageRun({
+data: Uint8Array.from(atob(base64_d), c => c.charCodeAt(0)),
+transformation: { width: 600, height: Math.round(600 * img.height / img.width) }
+})
+]
+})
+);
+
+}
+
+// DOCUMENTO
+const doc = new Document({
+sections: [{ children }]
+});
+
+// GENERAR
+const blob = await Packer.toBlob(doc);
+
+const nombreArchivo = val("nombre") + " reporte_codigo_infarto.docx";
+saveAs(blob, nombreArchivo);
+
+// Los mensajes en pantalla quedan iguales a los que se registran en el censo
+generarMensajePaciente();
+generarMensajeChat();
+
+// Guardar copia en Drive + registrar en hoja de cálculo
+await enviarANube(blob, nombreArchivo);
+
+} catch(err){
+
+alert("ERROR: " + err.message);
+console.error(err);
+
+}
+
+}
+
+
+// Texto del mensaje para el médico que presentó el caso.
+// Devuelve "" si aún no hay destino (así no se registra un mensaje incompleto en el censo).
+function textoMensajePaciente() {
+    const destino = val("destino");
+    const resolucion = val("resolucion");
+    const comentarios = val("comentarios");
+
+    let mensaje = "";
+
+    // Indicaciones comunes para todos los destinos
+    const indicacionesComunes =
+        "Su paciente ha sido aceptado para " + resolucion +
+        ", le comparto las indicaciones a seguir:\n\n" +
+
+        "- Llenar el siguiente formulario con la información de su paciente:\n" +
+        "https://forms.gle/eRAWQZaQwkAWk5JV9\n" +
+
+        "- Indicar al motorista de la ambulancia y al médico que acompañará " +
+        "a su paciente que se dirigen a " + destino + ".\n" +
+
+        "- El paciente debe venir acompañado por médico y personal de enfermería.\n" +
+
+        "- Traer consentimiento informado impreso y firmado por el paciente " +
+        "o familiar responsable.\n" +
+
+        "- Explicar adecuadamente al paciente el procedimiento al que será sometido.\n" +
+
+        "- Un familiar responsable puede acompañar al paciente en la ambulancia " +
+        "si está disponible y es posible (no es obligatorio).\n" +
+
+        "- Enviar RESUMEN MÉDICO por este medio.\n";
+
+    // Indicaciones específicas según el destino
+    if (destino === "Sala de Cateterismo HNES, por porton 1, sin pasar por Emergencias") {
+
+        mensaje = indicacionesComunes +
+
+        "- No hacer referencia por el SIS. Hacerla solamente en físico y " +
+        "entregarla en sala de cateterismo.\n" +
+
+        "- El paciente debe acudir rasurado de ambas ingles y ambas muñecas.\n" +
+
+        "- Si el paciente tiene goteo de nitroglicerina, traer dos accesos venosos: " +
+        "uno N.º 18 y otro N.º 20.\n\n";
+
+    } else if (
+        destino === "Unidad de Emergencia HNES y posterior ingreso a Servicio de Cardiologia" ||
+        destino === "Unidad de Emergencia HNES y posterior ingreso a Unidad de Cuidados Intensivos Coronarios"
+    ) {
+
+        mensaje = indicacionesComunes +
+
+        "- Hacer referencia en el SIS.\n" +
+
+        "- Si el paciente tiene goteo de nitroglicerina, traer dos accesos venosos: " +
+        "uno N.º 18 y otro N.º 20.\n\n";
+
+    } else {
+        return "";
+    }
+
+    // Agregar comentarios finales, si existen
+    if (comentarios.trim() !== "") {
+        mensaje += "Recuerde además: " + comentarios;
+    }
+
+    return mensaje;
+}
+
+function generarMensajePaciente() {
+    document.getElementById("mensajePaciente").innerText =
+        textoMensajePaciente() || "Seleccione un destino para generar las indicaciones.";
+}
+
+
+function textoMensajeChat(){
+
+return "Se ACEPTA paciente: " + val("nombre") + "\n" +
+"Para: " + val("resolucion") + "\n" +
+"Desde: " + val("hospital") + "\n" +
+"A: " + val("destino") + "\n\n" +
+"Hora estimada de llegada: " + val("arrivo") + "\n\n" +
+"Diagnostico: " + diagnosticosSeleccionados().join(", ") + "\n\n" +
+"Transporte: " + val("ambulancia") + "\n" +
+"Medico de contacto: " + val("medico") + ", Telefono de contacto: " + val("telefono")
+;
+
+}
+
+function generarMensajeChat(){
+document.getElementById("mensajeChat").innerText = textoMensajeChat();
+}
+
+$(document).ready(function() {
+    $('#hospital').select2({
+        placeholder: 'Escriba o seleccione el hospital',
+        allowClear: true,
+        width: '100%'
+    });
+
+    // Restaurar lo que se había llenado antes de cerrar/recargar
+    restaurarBorrador();
+    restaurarImagenes();
+
+    // Guardar en cada cambio (jQuery capta también los cambios de select2)
+    $(document).on("input change", "input:not([type=file]), textarea, select", function(){
+        recalcularTiempos();
+        programarGuardado();
+    });
+
+    // El "tiempo desde inicio del dolor" avanza con el reloj
+    setInterval(calcularTiempoDolor, 60000);
+});
+
+// ================== ENVÍO A LA NUBE (Google Drive + Sheets) ==================
+// La configuración está en el bloque CONFIG_NUBE al inicio del archivo.
+const APPS_SCRIPT_URL = (window.CONFIG_NUBE && String(CONFIG_NUBE.url || "").trim()) || "";
+const API_TOKEN = (window.CONFIG_NUBE && String(CONFIG_NUBE.token || "").trim()) || "";
+
+let ultimoEnvio = null;
+
+function mostrarEstadoNube(texto, tipo){
+  const el = document.getElementById("estadoNube");
+  el.style.display = "block";
+  el.className = "estado-nube" + (tipo ? " " + tipo : "");
+  el.innerText = texto;
+  return el;
+}
+
+function blobABase64(blob){
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1]);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+// Variables con valor estadístico: una fila por caso en la hoja de cálculo.
+// Puede agregar o quitar columnas aquí; el Apps Script crea las columnas nuevas solo.
+function construirRegistro(){
+  const f = id => val(id).replace("T", " ");
+  return {
+    "ID caso": caseId,
+    "Fecha/hora llamada": f("llamada"),
+    "Hospital que presenta": val("hospital"),
+    "Médico que presenta": val("medico"),
+    "Teléfono médico que presenta": val("telefono"),
+    "Paciente": val("nombre"),
+    "Edad": val("edad"),
+    "Sexo": val("sexo"),
+    "Antecedentes": checklistValores("antecedentes").join(", "),
+    ...Object.fromEntries(LISTAS.antecedentes.grupos[0].opciones
+        .filter(op => op !== "Otro")
+        .map(op => ["Ant: " + op, checksMarcados("antecedentes").some(cb => cb.value === op) ? "Sí" : "No"])),
+    "Signos y síntomas": checklistValores("sintomas").join(", "),
+    "Peso": val("peso"),
+    "Talla": val("talla"),
+    "Diagnóstico": diagnosticosSeleccionados().join(", "),
+    "Inicio del dolor": f("inicioDolor"),
+    "Llegada a centro asistencial (PCM)": f("fechaconsulta"),
+    "Hora EKG": f("fechaEkg"),
+    "Hora trombólisis": f("fechatrombo"),
+    "Min dolor → PCM": minutosEntre("inicioDolor", "fechaconsulta"),
+    "Min PCM → EKG": minutosEntre("fechaconsulta", "fechaEkg"),
+    "Min dolor → trombólisis": minutosEntre("inicioDolor", "fechatrombo"),
+    "Min PCM → trombólisis": minutosEntre("fechaconsulta", "fechatrombo"),
+    "Min dolor → llamada": minutosEntre("inicioDolor", "llamada"),
+    "Estrategia": val("Manejo"),
+    "Trombolítico": tromboliticoTexto(),
+    "Trombólisis exitosa": val("exitosa"),
+    "Killip-Kimball": val("KILLIP"),
+    "Estabilidad hemodinámica": val("ESTABILIDAD"),
+    "FC": val("fc"),
+    "FR": val("fr"),
+    "PA": val("pa"),
+    "SpO2": val("spo2"),
+    "Troponina": val("troponina"),
+    "CKMB": val("ckmb"),
+    "Hemoglobina": val("hb"),
+    "Creatinina": val("creatinina"),
+    "Dosis de carga": val("dosis"),
+    "Necesita transporte": val("transorte"),
+    "Transporte": val("ambulancia"),
+    "Resolución": val("resolucion"),
+    "Destino": val("destino"),
+    "Médico que atiende": val("dr_atiende"),
+    "Hora programada cateterismo": val("arrivo"),
+    // Mensajes generados automáticamente (se revisan y corrigen en el módulo de consulta)
+    "Mensaje para médico": textoMensajePaciente(),
+    "Mensaje para chat": textoMensajeChat()
+  };
+}
+
+async function enviarANube(blob, nombreArchivo){
+  if(!APPS_SCRIPT_URL){
+    mostrarEstadoNube("Word descargado. El envío a la nube aún no está configurado (falta APPS_SCRIPT_URL).", "error");
+    return;
+  }
+  mostrarEstadoNube("Word descargado. Enviando copia a Drive y registrando en la hoja de cálculo...", "");
+  ultimoEnvio = {
+    token: API_TOKEN,
+    fileName: nombreArchivo,
+    docxBase64: await blobABase64(blob),
+    registro: construirRegistro()
+  };
+  await reintentarEnvio();
+}
+
+async function reintentarEnvio(){
+  if(!ultimoEnvio) return;
+  const btn = document.getElementById("btnReintentar");
+  btn.style.display = "none";
+  try {
+    // Sin cabeceras personalizadas -> "text/plain", evita el bloqueo CORS de Apps Script
+    const resp = await fetch(APPS_SCRIPT_URL, {
+      method: "POST",
+      body: JSON.stringify(ultimoEnvio),
+      redirect: "follow"
+    });
+    const r = await resp.json();
+    if(!r.ok) throw new Error(r.error || "respuesta inválida");
+
+    const el = mostrarEstadoNube("", "ok");
+    el.append("Listo: Word guardado en Drive y caso " +
+      (r.accion === "actualizado" ? "actualizado" : "registrado") + " en la hoja de cálculo. ");
+    const a = document.createElement("a");
+    a.href = r.url; a.target = "_blank"; a.rel = "noopener";
+    a.innerText = "Abrir documento en Drive";
+    el.append(a);
+  } catch(err){
+    console.error(err);
+    mostrarEstadoNube("El Word sí se descargó, pero no se pudo enviar a la nube (" + err.message +
+      "). Revise la conexión y presione Reintentar.", "error");
+    btn.style.display = "block";
+  }
+}
+  
+</script>
+
+</body>
+</html>

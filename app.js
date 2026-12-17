@@ -1,7 +1,8 @@
-/* SIC · Sistema Integrado Cardiológico — puerta de entrada única. Versión 2.0
+/* SIC · Sistema Integrado Cardiológico — puerta de entrada única. Versión 2.1
    Aquí se inicia sesión una sola vez, se crean los usuarios y se decide a qué módulos entra cada persona y con qué rol.
-   Los módulos integrados viven en la carpeta modulos/ de este mismo repositorio y se abren sin volver a pedir contraseña;
-   cada uno conserva su hoja y su Apps Script. SIC no maneja datos de pacientes.
+   Los módulos viven en la carpeta modulos/ de este mismo repositorio y se abren sin volver a pedir contraseña; los formularios
+   públicos, en formularios/. Cada uno conserva su hoja y su Apps Script. SIC no maneja datos de pacientes ni compara
+   las contraseñas anteriores de los módulos: cada persona solo necesita su usuario de SIC.
    En el dispositivo se recuerdan la sesión (12 horas como máximo), los accesos (30 minutos) y la lista de módulos. */
 (function () {
   'use strict';
@@ -14,20 +15,10 @@
   const LLAVE_ABRIR = 'sic_abrir_en';
   const LLAVE_ACCESOS = 'sic_accesos';   // los usa compartido/marco.js dentro de cada módulo
   const LLAVE_INICIO = 'sic_inicio';     // último inicio: SIC lo muestra de inmediato mientras se actualiza
-  const ESTADOS = {
-    integrado: ['ok', 'Abrir'],
-    directo: ['ok', 'Entrada directa'],
-    directo_apagado: ['gris', 'Iniciar sesión'],
-    clave_distinta: ['alerta', 'Otra contraseña · iniciar sesión'],
-    por_verificar: ['azul', 'Por verificar'],
-    sin_cuenta: ['gris', 'Sin usuario'],
-    inactivo: ['urg', 'Usuario desactivado'],
-    error: ['alerta', 'No se pudo verificar']
-  };
   const TIPOS = [['plataforma', 'Plataforma (con usuarios)'], ['formulario', 'Formulario (público)'], ['enlace', 'Enlace (sin usuario)']];
   const TIPO_CORTO = { plataforma: 'Plataforma', formulario: 'Formulario', enlace: 'Enlace' };
 
-  const S = { token: '', usuario: null, modulos: [], llaves: [], cargando: false, error: '', ultimaCarga: 0, admin: null, bitacora: null, filtro: '', verificando: false };
+  const S = { token: '', usuario: null, modulos: [], llaves: [], cargando: false, error: '', ultimaCarga: 0, admin: null, bitacora: null, filtro: '' };
 
   /* ============================== utilidades ============================== */
   function h(tag, attrs) {
@@ -180,7 +171,7 @@
 
   function cerrarSesion(mensaje, global) {
     if (global) cerrarPlataformasDelDispositivo();
-    S.token = ''; S.usuario = null; S.modulos = []; S.admin = null; S.bitacora = null; S.error = ''; S.verificando = false;
+    S.token = ''; S.usuario = null; S.modulos = []; S.admin = null; S.bitacora = null; S.error = '';
     guardar(LLAVE_TOKEN, ''); guardar(LLAVE_ACCESOS, ''); guardar(LLAVE_INICIO, '');
     $capas.textContent = '';
     document.body.style.overflow = '';
@@ -200,7 +191,7 @@
         btn.disabled = true;
         btn.textContent = 'Entrando…';
         const r = await api('login', { usuario: usuario.value, clave: clave.value });
-        entrar(r, clave.value);
+        entrar(r);
       } catch (e) {
         btn.disabled = false;
         btn.textContent = 'Ingresar';
@@ -234,7 +225,6 @@
         if (r.inicio) aplicarInicio(r.inicio);
         tostada('Contraseña actualizada.');
         alTerminar();
-        verificarEnSegundoPlano(nueva.value);
       } catch (e) { mostrarError(err, e); }
     } },
       obligado ? h('div', { class: 'aviso info' }, 'Por seguridad, cree su propia contraseña antes de continuar.') : null,
@@ -244,25 +234,6 @@
       err, btn);
   }
 
-  function verificarAccesos() {
-    modal('Verificar accesos de nuevo', function (cerrar) {
-      const err = cajaError();
-      const clave = h('input', { id: 'vf-clave', type: 'password', autocomplete: 'current-password', 'data-foco': true });
-      const btn = h('button', { class: 'btn primario ancho', type: 'submit' }, 'Verificar');
-      return h('form', { onsubmit: async function (ev) {
-        ev.preventDefault();
-        try {
-          const r = await conBoton(btn, function () { return api('sso.verificar', { clave: clave.value }); });
-          cerrar();
-          if (r.modulos) { aplicarInicio(r); pintar(); } else await cargar();
-          tostada('Accesos verificados.');
-        } catch (e) { mostrarError(err, e); }
-      } },
-        h('p', { class: 'parrafo' }, 'Solo hace falta para las plataformas que todavía no están integradas en SIC: revisa en cuáles puede entrar sin escribir su contraseña.'),
-        h('div', { class: 'campo' }, h('label', { for: 'vf-clave' }, 'Su contraseña de SIC'), clave), err, btn);
-    });
-  }
-
   function menuCuenta() {
     modal(S.usuario.nombre, function (cerrar) {
       const global = h('input', { type: 'checkbox', id: 'mc-global', checked: true });
@@ -270,11 +241,10 @@
         { id: 'mc-abrir', onchange: function () { guardar(LLAVE_ABRIR, abrirEn.value); } });
       return [h('p', { class: 'parrafo tenue' }, 'Usuario: ' + S.usuario.usuario + ' · ' + S.usuario.rol_nombre),
         h('div', { class: 'botones-col' },
-          h('button', { class: 'btn', onclick: function () { cerrar(); modal('Cambiar contraseña', function (c2) { return formularioClave(function () { c2(); pintar(); }, false); }); } }, 'Cambiar contraseña'),
-          sinIntegrar().length ? h('button', { class: 'btn', onclick: function () { cerrar(); verificarAccesos(); } }, 'Verificar accesos de nuevo') : null),
-        sinIntegrar().length ? h('div', { class: 'campo', style: 'margin-top:16px' }, h('label', { for: 'mc-abrir' }, 'Abrir las plataformas sin integrar en'), abrirEn) : null,
+          h('button', { class: 'btn', onclick: function () { cerrar(); modal('Cambiar contraseña', function (c2) { return formularioClave(function () { c2(); pintar(); }, false); }); } }, 'Cambiar contraseña')),
+        h('div', { class: 'campo', style: 'margin-top:16px' }, h('label', { for: 'mc-abrir' }, 'Abrir los formularios y enlaces en'), abrirEn),
         h('hr'),
-        h('label', { class: 'casilla' }, global, h('span', null, 'Cerrar también las plataformas abiertas en este dispositivo')),
+        h('label', { class: 'casilla' }, global, h('span', null, 'Cerrar también las plataformas con ingreso propio abiertas en este dispositivo')),
         h('button', { class: 'btn peligro ancho', onclick: function () {
           const g = global.checked;
           api('salir', { global: g }).catch(function () { /* se cierra igual */ });
@@ -286,7 +256,7 @@
   /* ============================== datos ============================== */
   function leerJSON(k) { try { return JSON.parse(leer(k) || 'null'); } catch (e) { return null; } }
 
-  /** Guarda lo que manda el servidor: usuario, módulos y accesos firmados (los usan los módulos integrados). */
+  /** Guarda lo que manda el servidor: usuario, módulos y accesos firmados (los usan los módulos). */
   function aplicarInicio(r) {
     S.usuario = r.usuario;
     S.modulos = r.modulos || [];
@@ -301,9 +271,6 @@
     guardar(LLAVE_INICIO, JSON.stringify({ usuario: S.usuario, modulos: S.modulos, llaves: S.llaves }));
   }
 
-  /** Plataformas que todavía se abren con su propio sistema (mientras termina la integración). */
-  function sinIntegrar() { return S.modulos.filter(function (m) { return m.tipo === 'plataforma' && m.estado !== 'integrado'; }); }
-
   async function cargar(silencioso) {
     if (S.cargando || !S.token) return;
     S.cargando = true;
@@ -314,7 +281,7 @@
   }
 
   /** Después de escribir la contraseña: el servidor ya mandó todo, no hace falta otra llamada para mostrar el inicio. */
-  function entrar(r, clave) {
+  function entrar(r) {
     S.token = r.token;
     S.usuario = r.usuario;
     guardar(LLAVE_TOKEN, r.token);
@@ -326,7 +293,6 @@
     if (otra) cerrarPlataformasDelDispositivo();
     if (!S.usuario.debe_cambiar && volverAlModulo()) return;
     pintar();
-    verificarEnSegundoPlano(clave);
   }
 
   /** Si la sesión terminó dentro de un módulo, al ingresar se regresa a él (solo a módulos propios que la persona tiene). */
@@ -339,16 +305,6 @@
     return true;
   }
 
-  /** Revisa las plataformas sin integrar sin hacer esperar a nadie. Cuando todas estén integradas, no hace nada. */
-  async function verificarEnSegundoPlano(clave) {
-    if (!S.usuario || S.usuario.debe_cambiar || !sinIntegrar().length) return;
-    S.verificando = true;
-    if (!modalesAbiertos() && !ruta()[0]) pintar();
-    try { aplicarInicio(await api('sso.verificar', { clave: clave })); } catch (e) { /* quedan "por verificar" */ }
-    S.verificando = false;
-    if (S.token && !modalesAbiertos() && !ruta()[0]) pintar();
-  }
-
   /** Al abrir SIC con la sesión vigente: muestra lo último que se vio y actualiza por detrás. */
   function iniciar() {
     const previo = leerJSON(LLAVE_INICIO);
@@ -359,9 +315,8 @@
   /* ============================== abrir módulos ============================== */
   function abrirEnNuevaPestana() { return (leer(LLAVE_ABRIR) || 'nueva') === 'nueva'; }
 
-  function ir(url, ventana) {
+  function ir(url) {
     url = conBarra(url);
-    if (ventana && !ventana.closed) { try { ventana.opener = null; } catch (e) { /* nada */ } ventana.location.replace(url); return; }
     if (abrirEnNuevaPestana()) {
       const w = window.open(url, '_blank');
       if (w) { try { w.opener = null; } catch (e) { /* nada */ } return; }
@@ -369,55 +324,14 @@
     location.assign(url);   // pestañas emergentes bloqueadas o preferencia "esta misma pestaña"
   }
 
-  /** La pestaña se abre en el momento del clic (si no, el navegador la bloquea) y se le da la dirección cuando llega el pase. */
-  function pestanaEnEspera(nombre) {
-    if (!abrirEnNuevaPestana()) return null;
-    const w = window.open('', '_blank');
-    if (!w) return null;
-    try {
-      w.document.title = 'Entrando…';
-      w.document.body.innerHTML = '<p style="font:16px system-ui,sans-serif;padding:32px;color:#51606f">Entrando a <b></b> desde SIC…</p>';
-      w.document.querySelector('b').textContent = nombre;
-    } catch (e) { /* nada */ }
-    return w;
-  }
-
   function raiz() { return new URL('./', location.href.split(/[?#]/)[0]).href; }
-  function direccionDe(m) { return m.estado === 'integrado' && m.carpeta ? new URL(m.carpeta, raiz()).href : m.url; }
+  /** Dentro de SIC si tiene carpeta; si no, su dirección de siempre. */
+  function direccionDe(m) { return m.carpeta && (m.tipo !== 'plataforma' || m.estado === 'integrado') ? new URL(m.carpeta, raiz()).href : m.url; }
 
   /** Deja constancia de la entrada en la bitácora, sin hacer esperar a la persona. */
   function anotarEntrada(m) {
     fetch(CFG.API_URL, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: 'modulo.abrir', token: S.token, modulo: m.id }) }).catch(function () { /* no impide entrar */ });
-  }
-
-  async function abrirModulo(m) {
-    if (m.tipo !== 'plataforma') { ir(m.url); return; }
-    if (m.estado === 'sin_cuenta' || m.estado === 'inactivo') {
-      const sigue = await preguntar(m.nombre, m.estado === 'sin_cuenta'
-        ? ['No tiene usuario en esta plataforma con el mismo nombre de usuario que en SIC.', 'Si necesita acceso, solicítelo al administrador.']
-        : ['Su usuario está desactivado en esta plataforma.', 'Si necesita acceso, solicítelo al administrador.'], 'Abrir de todos modos', '');
-      if (sigue) ir(m.url);
-      return;
-    }
-    if (m.estado === 'directo' && m.sso) {
-      const w = pestanaEnEspera(m.nombre);
-      try {
-        const r = await api('pase.crear', { modulo: m.id });
-        ir(r.url, w);
-      } catch (e) {
-        if (e.code === 'SIN_PASE' || e.code === 'RED') {
-          tostada(e.message + ' Se abrió la plataforma para que inicie sesión.', { largo: true });
-          ir(m.url, w);
-          cargar(true);
-        } else {
-          if (w) w.close();
-          tostada(e.message, { error: true });
-        }
-      }
-      return;
-    }
-    ir(m.url);
   }
 
   /* ============================== marco general ============================== */
@@ -528,7 +442,8 @@
         return cargaImagen(base + RUTAS_ICONO[i++]).catch(probar);
       };
       const propio = iconoPropio(m.id);
-      return (mismoSitio ? iconoDelManifest(base).then(cargaImagen) : Promise.reject())
+      const deSIC = base.indexOf(raiz() + 'modulos/') === 0;   // sin manifest propio: sus íconos están en las rutas de costumbre
+      return (mismoSitio && !deSIC ? iconoDelManifest(base).then(cargaImagen) : Promise.reject())
         .catch(probar)
         .catch(function () { return propio ? cargaImagen(propio) : ''; })
         .catch(function () { return ''; })
@@ -601,45 +516,35 @@
   }
 
   /* ============================== inicio ============================== */
-  function estadoDe(m) {
-    if (m.tipo !== 'plataforma') return null;
-    if (m.estado === 'directo' && !m.sso) return ESTADOS.directo_apagado;
-    return ESTADOS[m.estado] || ESTADOS.por_verificar;
-  }
-
   function tarjetaModulo(m) {
-    const est = estadoDe(m);
-    const atenuado = m.estado === 'sin_cuenta' || m.estado === 'inactivo';
-    const directo = m.tipo === 'plataforma' && m.estado === 'directo' && m.sso;
     const integrado = m.estado === 'integrado';
-    const chip = integrado ? h('span', { class: 'chip ok' }, m.rol_nombre || 'Abrir')
-      : S.verificando && m.estado === 'por_verificar' ? h('span', { class: 'chip gris' }, 'Revisando…')
-        : est ? h('span', { class: 'chip ' + est[0] }, directo ? '⚡ ' : '', est[1]) : h('span', { class: 'chip gris' }, 'Acceso libre');
+    const chip = m.tipo !== 'plataforma' ? h('span', { class: 'chip gris' }, 'Acceso libre')
+      : integrado ? h('span', { class: 'chip ok' }, m.rol_nombre || 'Abrir')
+        : h('span', { class: 'chip alerta' }, 'Con su propio ingreso');
     const contenido = [arte([{ url: direccionDe(m), id: m.id }]),
       h('div', { class: 'fila-mod' }, h('span', { class: 'ico t-' + m.tipo }, m.icono || m.nombre.slice(0, 2))),
       h('span', { class: 'nombre' }, m.nombre),
       m.descripcion ? h('span', { class: 'nota' }, m.descripcion) : null,
-      h('span', { class: 'pie-mod' }, chip, esAdmin() && m.detalle ? h('span', { class: 'tenue' }, ' ' + m.detalle) : null)];
-    // Integrado: es un enlace normal a su carpeta, se abre en la misma pestaña y sin espera.
+      h('span', { class: 'pie-mod' }, chip)];
+    // Dentro de SIC: es un enlace normal a su carpeta, se abre en la misma pestaña y sin espera.
     if (integrado) return h('a', { class: 'modulo', href: direccionDe(m), onclick: function () { anotarEntrada(m); } }, contenido);
-    return h('button', { class: 'modulo' + (atenuado ? ' atenuado' : ''), onclick: function () { abrirModulo(m); },
-      title: m.detalle || (m.tipo === 'plataforma' ? '' : 'Se abre sin usuario') }, contenido);
+    return h('button', { class: 'modulo', onclick: function () { ir(direccionDe(m)); },
+      title: m.tipo === 'plataforma' ? 'Todavía no está dentro de SIC: se abre aparte' : 'Se abre sin usuario' }, contenido);
   }
 
   function vistaInicio() {
     const plataformas = S.modulos.filter(function (m) { return m.tipo !== 'formulario'; });
     const formularios = S.modulos.filter(function (m) { return m.tipo === 'formulario'; });
-    const porRevisar = S.modulos.filter(function (m) { return m.estado === 'por_verificar' || m.estado === 'clave_distinta'; });
+    const pendientes = S.modulos.filter(function (m) { return m.tipo === 'plataforma' && m.estado !== 'integrado'; });
     const c = h('main', { class: 'contenido' },
       h('div', { class: 'saludo' }, h('h2', null, 'Hola, ' + nombreCorto(S.usuario.nombre || S.usuario.usuario)),
         h('span', null, S.usuario.rol_nombre)),
       S.error ? h('div', { class: 'aviso error' }, S.error) : null,
-      S.cargando && !S.modulos.length ? h('div', { class: 'cargando-inicial' }, h('div', { class: 'giro' }), 'Revisando sus accesos…') : null);
-    if (porRevisar.length && !S.verificando && !S.cargando) {
+      S.cargando && !S.modulos.length ? h('div', { class: 'cargando-inicial' }, h('div', { class: 'giro' }), 'Cargando sus módulos…') : null);
+    if (pendientes.length && esAdmin() && !S.cargando) {
       c.appendChild(h('div', { class: 'aviso info con-boton' },
-        h('span', null, porRevisar.length === 1 ? '1 plataforma pide iniciar sesión por separado. ' : porRevisar.length + ' plataformas piden iniciar sesión por separado. ',
-          h('span', { class: 'tenue' }, 'Si usa la misma contraseña que en SIC, verifique de nuevo.')),
-        h('button', { class: 'btn chico', onclick: verificarAccesos }, 'Verificar accesos')));
+        h('span', null, 'Falta conectar con SIC: ' + pendientes.map(function (m) { return m.nombre; }).join(', ') + '. ', h('span', { class: 'tenue' }, 'Solo usted ve este aviso.')),
+        h('a', { class: 'btn chico', href: '#/admin/modulos' }, 'Conectar')));
     }
     if (!S.cargando && !S.modulos.length && !S.error) {
       c.appendChild(h('div', { class: 'aviso alerta' }, 'Aún no tiene módulos asignados. Solicite acceso al administrador.'));
@@ -648,7 +553,7 @@
     plataformas.forEach(function (m) { rejilla.appendChild(tarjetaModulo(m)); });
     if (formularios.length) {
       rejilla.appendChild(h('a', { class: 'modulo', href: '#/formularios' },
-        arte(formularios.slice(0, 3)),
+        arte(formularios.slice(0, 3).map(function (f) { return { url: direccionDe(f), id: f.id }; })),
         h('div', { class: 'fila-mod' }, h('span', { class: 'ico t-formulario' }, 'FO')),
         h('span', { class: 'nombre' }, 'Formularios'),
         h('span', { class: 'nota' }, 'Solicitudes de estudio: abrir o copiar el enlace para compartir'),
@@ -663,16 +568,6 @@
         h('span', { class: 'pie-mod' }, h('span', { class: 'chip claro' }, 'Solo administrador'))));
     }
     if (rejilla.children.length) c.appendChild(rejilla);
-    if (sinIntegrar().length) {
-      c.appendChild(h('details', { class: 'leyenda' }, h('summary', null, '¿Qué significa cada estado?'),
-        h('ul', null,
-          h('li', null, h('span', { class: 'chip ok' }, 'Su rol'), ' Módulo integrado: se abre de inmediato, sin contraseña. Muestra el rol que usted tiene ahí.'),
-          h('li', null, h('span', { class: 'chip ok' }, '⚡ Entrada directa'), ' Plataforma sin integrar: entra sin volver a escribir su contraseña.'),
-          h('li', null, h('span', { class: 'chip gris' }, 'Iniciar sesión'), ' Tiene usuario, pero esta plataforma todavía no acepta la entrada directa.'),
-          h('li', null, h('span', { class: 'chip alerta' }, 'Otra contraseña · iniciar sesión'), ' Su contraseña ahí es distinta a la de SIC.'),
-          h('li', null, h('span', { class: 'chip azul' }, 'Por verificar'), ' Acceso nuevo: use "Verificar accesos".'),
-          h('li', null, h('span', { class: 'chip gris' }, 'Sin usuario'), ' / ', h('span', { class: 'chip urg' }, 'Usuario desactivado'), ' Solicite acceso al administrador.'))));
-    }
     $app.appendChild(barra('SIC', 'Sistema Integrado Cardiológico'));
     $app.appendChild(c);
   }
@@ -684,21 +579,22 @@
     const c = h('main', { class: 'contenido angosto' },
       h('div', { class: 'cab' }, h('h2', null, 'Formularios'),
         forms.length > 1 ? h('button', { class: 'btn', onclick: function () {
-          copiar(forms.map(function (f) { return f.nombre + ':\n' + f.url; }).join('\n\n'), 'Enlaces');
+          copiar(forms.map(function (f) { return f.nombre + ':\n' + direccionDe(f); }).join('\n\n'), 'Enlaces');
         } }, 'Copiar todos los enlaces') : null),
       h('p', { class: 'sub-vista' }, 'Comparta el enlace con quien necesite solicitar un estudio: los formularios no piden usuario ni contraseña.'));
     if (!forms.length) c.appendChild(h('div', { class: 'aviso alerta' }, 'No tiene formularios asignados.'));
     forms.forEach(function (f) {
+      const url = direccionDe(f);
       c.appendChild(h('section', { class: 'form-tarjeta' },
-        icoReal(h('span', { class: 'ico t-formulario' }, f.icono || f.nombre.slice(0, 2)), f),
+        icoReal(h('span', { class: 'ico t-formulario' }, f.icono || f.nombre.slice(0, 2)), { url: url, id: f.id }),
         h('div', { class: 'form-info' }, h('h3', null, f.nombre), f.descripcion ? h('p', null, f.descripcion) : null,
-          h('code', { class: 'enlace' }, f.url)),
+          h('code', { class: 'enlace' }, url)),
         h('div', { class: 'acciones-ficha' },
-          h('button', { class: 'btn primario', onclick: function () { copiar(f.url); } }, 'Copiar enlace'),
+          h('button', { class: 'btn primario', onclick: function () { copiar(url); } }, 'Copiar enlace'),
           puedeCompartir ? h('button', { class: 'btn', onclick: function () {
-            navigator.share({ title: f.nombre, text: f.nombre, url: f.url }).catch(function () { /* cancelado */ });
+            navigator.share({ title: f.nombre, text: f.nombre, url: url }).catch(function () { /* cancelado */ });
           } }, 'Compartir') : null,
-          h('a', { class: 'btn', href: f.url, target: '_blank', rel: 'noopener' }, 'Abrir'))));
+          h('a', { class: 'btn', href: url, target: '_blank', rel: 'noopener' }, 'Abrir'))));
     });
     $app.appendChild(barra('Formularios', 'SIC', true));
     $app.appendChild(c);
@@ -796,7 +692,7 @@
       caja.appendChild(h('b', { class: 'grupo-accesos' }, g[1]));
       mods.forEach(function (m) {
         const sel = selector([['', 'Sin acceso']].concat(m.roles_modulo.map(function (r) { return [r.clave, r.nombre]; })), '', { 'aria-label': 'Rol en ' + m.nombre, 'data-mod': m.id });
-        const medico = m.pide_medico ? h('input', { type: 'text', placeholder: 'Nombre del médico, como aparece en la agenda', 'aria-label': 'Médico vinculado en ' + m.nombre }) : null;
+        const medico = m.pide_medico ? h('input', { type: 'text', list: 'medicos-agenda', placeholder: 'Médico de la agenda (obligatorio para ver sus citas)', 'aria-label': 'Médico vinculado en ' + m.nombre, onfocus: function () { cargarMedicos(m); } }) : null;
         const f = h('div', { class: 'fila-acceso' }, h('span', null, m.nombre + (m.activo ? '' : ' (inactivo)')), sel, medico);
         const ver = function () { f.classList.toggle('con', !!sel.value); if (medico) medico.style.display = sel.value === 'medico' ? '' : 'none'; };
         sel.addEventListener('change', ver);
@@ -821,6 +717,15 @@
     };
     caja.marcar(accesos, deshabilitado);
     return caja;
+  }
+
+  /** Lista de médicos de la agenda de Jornadas: se pide una vez, al escribir el médico de una persona. */
+  function cargarMedicos(m) {
+    if (document.getElementById('medicos-agenda')) return;
+    const lista = h('datalist', { id: 'medicos-agenda' });
+    document.body.appendChild(lista);
+    api('modulo.medicos', { id: m.id }).then(function (r) { r.medicos.forEach(function (x) { lista.appendChild(h('option', { value: x })); }); })
+      .catch(function () { lista.remove(); /* se escribe a mano */ });
   }
 
   function editarUsuario(u) {
@@ -861,7 +766,7 @@
       } },
         h('div', { class: 'rejilla' },
           h('div', { class: 'campo' }, h('label', { for: 'eu-usuario' }, 'Usuario'), usuario,
-            nuevo ? h('small', { class: 'ayuda' }, 'Si ya tiene usuario en una plataforma, use el mismo: así su historial queda a un solo nombre.') : null),
+            nuevo ? h('small', { class: 'ayuda' }, 'Entra con este usuario a todos sus módulos. Si ya usaba uno en algún módulo, escriba el mismo: así su historial queda a un solo nombre.') : null),
           h('div', { class: 'campo' }, h('label', { for: 'eu-nombre' }, 'Nombre'), nombre),
           h('div', { class: 'campo' }, h('label', { for: 'eu-rol' }, 'Rol en SIC'), rol),
           !nuevo ? h('div', { class: 'campo' }, h('span', { class: 'etq' }, 'Estado'), h('label', { class: 'casilla' }, activo, h('span', null, 'Activo'))) : null),
@@ -870,7 +775,7 @@
         lista, err, btn,
         !nuevo && u.usuario !== S.usuario.usuario ? h('button', { class: 'btn ancho', type: 'button', style: 'margin-top:10px', onclick: async function (ev) {
           const b = ev.currentTarget;
-          if (!await preguntar('Restablecer contraseña', 'Se creará una contraseña temporal para ' + u.nombre + ' y su contraseña actual de SIC dejará de funcionar. Sus contraseñas en las plataformas independientes no cambian.', 'Restablecer', 'primario')) return;
+          if (!await preguntar('Restablecer contraseña', 'Se creará una contraseña temporal para ' + u.nombre + ' y su contraseña actual de SIC dejará de funcionar.', 'Restablecer', 'primario')) return;
           try {
             const r = await conBoton(b, function () { return api('usuario.clave', { usuario: u.usuario }); });
             cerrar();
@@ -883,7 +788,7 @@
     }, true);
   }
 
-  /** SIC y las plataformas independientes tienen listas de usuarios separadas: al dar de baja en SIC, se ofrece hacerlo también allí. */
+  /** Algunos módulos conservan además su propio ingreso: al dar de baja en SIC, se ofrece hacerlo también allí. */
   async function bajaEnPlataformas(u) {
     let r;
     try { r = await api('usuario.plataformas', { usuario: u.usuario }); } catch (e) { tostada('Desactivado en SIC. No se pudo revisar las plataformas: ' + e.message, { error: true, largo: true }); return; }
@@ -907,7 +812,7 @@
         cerrar();
         tostada('Desactivado en SIC y en las plataformas elegidas.');
       } },
-        h('p', { class: 'parrafo' }, u.nombre + ' ya no entra a SIC, pero su usuario sigue activo en estas plataformas, que tienen su propia lista de usuarios:'),
+        h('p', { class: 'parrafo' }, u.nombre + ' ya no entra a SIC. Su usuario anterior sigue activo en estos módulos, por si todavía se usa su ingreso propio:'),
         activas.map(function (p, i) { return h('label', { class: 'casilla' }, casillas[i], h('span', null, p.nombre)); }),
         err, btn, h('button', { class: 'btn ancho', type: 'button', style: 'margin-top:10px', onclick: cerrar }, 'Dejarlo activo ahí'));
     });
@@ -991,10 +896,11 @@
   function adminModulos(c) {
     c.appendChild(h('div', { class: 'filtros' },
       h('p', { class: 'sub-vista', style: 'flex:1 1 300px;margin:0' }, 'Índice de módulos de SIC. Para agregar una AWP nueva: "+ Nuevo módulo". El orden es el de la pantalla de inicio.'),
-      h('button', { class: 'btn primario', onclick: function () { editarModulo(null); } }, '+ Nuevo módulo')));
+      h('button', { class: 'btn primario', onclick: function () { editarModulo(null); } }, '+ Nuevo módulo'),
+      h('button', { class: 'btn suave', id: 'btn-revisar', onclick: revisarModulos }, 'Revisar módulos')));
     const cuerpo = h('tbody');
     c.appendChild(h('div', { class: 'tabla-caja' }, h('div', { class: 'tabla-scroll' }, h('table', { class: 'censo' },
-      h('thead', null, h('tr', null, ['Orden', 'Módulo', 'Tipo', 'Quién entra', 'Integración', 'Enlaces'].map(function (t) { return h('th', null, t); }))),
+      h('thead', null, h('tr', null, ['Orden', 'Módulo', 'Tipo', 'Quién entra', 'Conexión', 'Enlaces'].map(function (t) { return h('th', null, t); }))),
       cuerpo))));
     const total = S.admin.modulos.length;
     S.admin.modulos.forEach(function (m, i) {
@@ -1009,24 +915,82 @@
         h('td', { class: 'nowrap', 'data-e': 'Orden' },
           h('button', { class: 'btn chico', disabled: i === 0, title: 'Subir', onclick: mover(-1) }, '↑'), ' ',
           h('button', { class: 'btn chico', disabled: i === total - 1, title: 'Bajar', onclick: mover(1) }, '↓')),
-        h('td', { class: 'c-pac' }, h('div', { class: 'mod-celda' }, icoReal(h('span', { class: 'ico chico t-' + m.tipo }, m.icono), m),
+        h('td', { class: 'c-pac' }, h('div', { class: 'mod-celda' }, icoReal(h('span', { class: 'ico chico t-' + m.tipo }, m.icono), { url: direccionAdmin(m), id: m.id }),
           h('div', null, h('b', null, m.nombre), h('span', { class: 'tenue' }, m.id + (m.activo ? '' : ' · inactivo'))))),
         h('td', { 'data-e': 'Tipo' }, h('span', { class: 'chip gris' }, TIPO_CORTO[m.tipo] || m.tipo)),
         h('td', { 'data-e': 'Quién entra' }, m.roles.length ? m.roles.map(nombreRol).join(', ') : h('span', { class: 'tenue' }, 'Solo administrador')),
-        h('td', { 'data-e': 'Integración' }, m.tipo !== 'plataforma' ? h('span', { class: 'tenue' }, 'No aplica')
-          : m.carpeta && m.secreto ? h('span', { class: 'chip ok' }, 'Dentro de SIC')
-            : h('span', { class: 'chip ' + (m.sso && m.secreto ? 'azul' : 'alerta') }, m.sso && m.secreto ? 'Plataforma aparte' : 'Pide contraseña')),
+        h('td', { 'data-e': 'Conexión' }, m.carpeta && (m.secreto || m.tipo !== 'plataforma') ? h('span', { class: 'chip ok' }, 'Dentro de SIC')
+          : m.tipo !== 'plataforma' ? h('span', { class: 'chip gris' }, 'Enlace externo')
+            : h('span', { class: 'chip alerta' }, m.secreto ? 'Se abre aparte' : 'Falta su secreto')),
         h('td', { class: 'nowrap', 'data-e': 'Enlaces', onclick: function (ev) { ev.stopPropagation(); } },
-          h('a', { class: 'btn chico', href: m.url, target: '_blank', rel: 'noopener' }, 'App'), ' ',
+          h('a', { class: 'btn chico', href: direccionAdmin(m), target: '_blank', rel: 'noopener' }, 'App'), ' ',
           m.hoja ? h('a', { class: 'btn chico', href: 'https://docs.google.com/spreadsheets/d/' + m.hoja + '/edit', target: '_blank', rel: 'noopener' }, 'BD') : null)));
     });
+  }
+
+  function direccionAdmin(m) { return m.carpeta && (m.tipo !== 'plataforma' || m.secreto) ? new URL(m.carpeta, raiz()).href : m.url; }
+
+  /* Revisar módulos: desde el navegador del administrador, le pregunta a cada Apps Script si acepta el acceso de SIC.
+     Sirve para comprobar la instalación sin abrir los módulos uno por uno. No lee datos de pacientes. */
+  async function direccionAPI(carpeta) {
+    for (const f of ['config.js', 'js/config.js']) {
+      const res = await fetch(new URL(carpeta + f, raiz()).href, { cache: 'no-cache' });
+      const m = res.ok && /API_URL:\s*['"](https?:[^'"]+)['"]/.exec(await res.text());
+      if (m) return m[1];
+    }
+    throw new Error('No se encontró su carpeta en SIC (' + carpeta + '). Súbala al repositorio.');
+  }
+  async function revisarModulo(m, acceso) {
+    if (!m.secreto) return ['alerta', 'Falta generar su secreto y pegarlo en su Apps Script.'];
+    if (!m.carpeta) return ['alerta', 'No tiene carpeta dentro de SIC: se abre en su dirección anterior.'];
+    if (!acceso) return ['alerta', 'SIC no entregó acceso. Pulse ↻ y vuelva a intentar.'];
+    try {
+      const url = await direccionAPI(m.carpeta);
+      const llamar = async function (action) {
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: action, token: acceso.t }) });
+        return res.json();
+      };
+      let j = await llamar('sic.probar');
+      if (j.ok) return ['ok', 'Conectado' + (j.data.solo_sic ? ' · solo se entra por SIC' : ' · conserva además su ingreso propio')];
+      if (j.code === 'ACCION' || j.code === 'BAD_ACTION' || /no reconocida|desconocida/i.test(j.error || '')) {   // su Apps Script no tiene la versión 2 de SIC_ACCESO
+        j = await llamar('inicio');
+        if (j.ok) return ['ok', 'Conectado'];
+        return ['urg', 'Falta pegar SIC_ACCESO en su Apps Script y publicar una versión nueva.'];
+      }
+      return ['urg', j.error || 'No aceptó el acceso de SIC.'];
+    } catch (e) { return ['urg', /fetch|JSON|network/i.test(e.message) ? 'Su Apps Script no respondió. Revise que esté publicado para "Cualquier usuario".' : e.message]; }
+  }
+  function revisarModulos() {
+    modal('Revisar módulos', function () {
+      const mods = S.admin.modulos.filter(function (m) { return m.tipo === 'plataforma' && m.activo; });
+      const resumen = h('p', { class: 'parrafo' }, 'Preguntando a cada módulo si acepta el acceso de SIC…');
+      const filas = mods.map(function (m) {
+        const estado = h('span', { class: 'chip gris' }, 'Revisando…');
+        const nota = h('div', { class: 'tenue' });
+        return { m: m, el: h('div', { class: 'fila-revision', 'data-mod': m.id }, h('div', null, h('b', null, m.nombre), nota), estado), estado: estado, nota: nota };
+      });
+      (async function () {
+        let listos = 0;
+        await cargar(true);                                  // accesos recién firmados
+        const accesos = leerJSON(LLAVE_ACCESOS) || {};
+        await Promise.all(filas.map(async function (f) {
+          const r = await revisarModulo(f.m, accesos[f.m.id]);
+          if (r[0] === 'ok') listos++;
+          f.estado.className = 'chip ' + r[0];
+          f.estado.textContent = r[0] === 'ok' ? '✓ Listo' : 'Falta';
+          f.nota.textContent = r[1];
+        }));
+        resumen.textContent = listos === mods.length ? 'Los ' + mods.length + ' módulos aceptan el acceso de SIC.' : listos + ' de ' + mods.length + ' módulos listos.';
+      })();
+      return [resumen].concat(filas.map(function (f) { return f.el; }));
+    }, true);
   }
 
   function slug(t) { return norm(t).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); }
 
   function editarModulo(m) {
     const nuevo = !m;
-    const v = m || { id: '', nombre: '', descripcion: '', tipo: 'plataforma', url: 'https://hescardiologia-droid.github.io/', hoja: '', llave: '', roles: ['cardiologo'], sso: false, icono: '', activo: true, carpeta: '', roles_texto: '' };
+    const v = m || { id: '', nombre: '', descripcion: '', tipo: 'plataforma', url: 'https://hescardiologia-droid.github.io/', hoja: '', llave: '', roles: ['cardiologo'], icono: '', activo: true, carpeta: '', roles_texto: '' };
     modal(nuevo ? 'Nuevo módulo' : v.nombre, function (cerrar) {
       const err = cajaError();
       const nombre = h('input', { id: 'em-nombre', type: 'text', value: v.nombre, 'data-foco': true });
@@ -1040,8 +1004,7 @@
       const hoja = h('input', { id: 'em-hoja', type: 'text', value: v.hoja, spellcheck: 'false', placeholder: 'Pegue la dirección o el ID de la hoja de Google' });
       const llave = h('input', { id: 'em-llave', type: 'text', value: v.llave, spellcheck: 'false' });
       const icono = h('input', { id: 'em-ico', type: 'text', value: v.icono, maxlength: 3 });
-      const sso = h('input', { type: 'checkbox', checked: v.sso });
-      const carpeta = h('input', { id: 'em-carpeta', type: 'text', value: v.carpeta || '', spellcheck: 'false', autocapitalize: 'none', placeholder: 'modulos/' + (v.id || 'nombre-del-modulo') + '/' });
+      const carpeta = h('input', { id: 'em-carpeta', type: 'text', value: v.carpeta || '', spellcheck: 'false', autocapitalize: 'none', placeholder: v.carpeta_conocida || 'modulos/nombre-de-la-carpeta/' });
       const rolesTexto = h('input', { id: 'em-rolesmod', type: 'text', value: v.roles_texto || '', spellcheck: 'false',
         placeholder: (v.roles_modulo || [{ clave: 'admin', nombre: 'Administrador' }, { clave: 'consulta', nombre: 'Solo consulta' }]).map(function (r) { return r.clave + ':' + r.nombre; }).join(', ') });
       const activo = h('input', { type: 'checkbox', checked: v.activo });
@@ -1049,14 +1012,13 @@
         return h('label', { class: 'casilla' }, h('input', { type: 'checkbox', value: r.clave, checked: v.roles.indexOf(r.clave) >= 0 }), h('span', null, r.nombre));
       }));
       const soloPlataforma = h('div', null,
-        h('div', { class: 'campo' }, h('label', { for: 'em-hoja' }, 'Hoja BD (para revisar sus usuarios)'), hoja),
-        h('div', { class: 'campo' }, h('label', { for: 'em-llave' }, 'Llave de sesión en el navegador (opcional)'), llave,
+        h('div', { class: 'campo' }, h('label', { for: 'em-hoja' }, 'Hoja BD'), hoja),
+        h('div', { class: 'campo' }, h('label', { for: 'em-llave' }, 'Llave de sesión de su ingreso propio (opcional)'), llave,
           h('small', { class: 'ayuda' }, 'El nombre con que la app guarda su sesión (LLAVE_TOKEN en su app.js). Permite cerrarla al salir de SIC.')),
-        h('label', { class: 'casilla' }, sso, h('span', null, 'Entrada directa activada (solo para plataformas que aún no están dentro de SIC)')),
-        h('div', { class: 'campo' }, h('label', { for: 'em-carpeta' }, 'Carpeta dentro de SIC'), carpeta,
-          h('small', { class: 'ayuda' }, 'Con una carpeta, el módulo se abre dentro de SIC sin pedir contraseña. Déjela vacía para volver a abrir la plataforma aparte.')),
         h('div', { class: 'campo' }, h('label', { for: 'em-rolesmod' }, 'Roles del módulo (solo para módulos nuevos)'), rolesTexto,
           h('small', { class: 'ayuda' }, 'Los que usa su Apps Script, como clave:Nombre, separados por comas; primero el administrador y al final el de menos permisos.')));
+      const cajaCarpeta = h('div', { class: 'campo' }, h('label', { for: 'em-carpeta' }, 'Carpeta dentro de SIC'), carpeta,
+        h('small', { class: 'ayuda' }, 'Con una carpeta, se abre dentro de SIC. Déjela vacía para que se abra en la dirección de arriba.'));
       const hojaOtros = h('div', { class: 'campo' }, h('label', { for: 'em-hoja' }, 'Hoja BD (solo referencia, opcional)'));
       const actualizar = function () {
         const esPlat = tipo.value === 'plataforma';
@@ -1073,10 +1035,6 @@
           h('p', { class: 'tenue' }, v.secreto ? 'Secreto generado. Si lo vuelve a generar, debe pegar el nuevo en la plataforma.' : 'Falta generar el secreto con que SIC firma los accesos a este módulo.'),
           h('div', { class: 'acciones-ficha' },
             h('button', { class: 'btn', type: 'button', onclick: async function (ev) {
-              try { const r = await conBoton(ev.target, function () { return api('modulo.probar', { id: v.id }); }); tostada(r.mensaje, { largo: true }); }
-              catch (e) { tostada(e.message, { error: true, largo: true }); }
-            } }, 'Probar conexión'),
-            h('button', { class: 'btn', type: 'button', onclick: async function (ev) {
               if (v.secreto && !await preguntar('Generar secreto nuevo', 'El secreto anterior dejará de funcionar: nadie podrá abrir este módulo desde SIC hasta que pegue el nuevo en su Apps Script.', 'Generar nuevo', 'peligro')) return;
               try {
                 const r = await conBoton(ev.target, function () { return api('modulo.secreto', { id: v.id }); });
@@ -1090,7 +1048,7 @@
         ev.preventDefault();
         err.textContent = '';
         const datos = { nuevo: nuevo, id: id.value, nombre: nombre.value, descripcion: descripcion.value, tipo: tipo.value, url: url.value,
-          hoja: hoja.value, llave: llave.value, icono: icono.value, sso: sso.checked, activo: activo.checked, carpeta: carpeta.value, roles_texto: rolesTexto.value,
+          hoja: hoja.value, llave: llave.value, icono: icono.value, activo: activo.checked, carpeta: carpeta.value, roles_texto: rolesTexto.value,
           roles: Array.from(roles.querySelectorAll('input:checked')).map(function (x) { return x.value; }) };
         try {
           await conBoton(btn, function () { return api('modulo.guardar', datos); });
@@ -1106,8 +1064,8 @@
           h('div', { class: 'campo ancho' }, h('label', { for: 'em-desc' }, 'Descripción corta'), descripcion),
           h('div', { class: 'campo' }, h('label', { for: 'em-tipo' }, 'Tipo'), tipo),
           h('div', { class: 'campo' }, h('label', { for: 'em-ico' }, 'Ícono (2 o 3 letras)'), icono),
-          h('div', { class: 'campo ancho' }, h('label', { for: 'em-url' }, 'Dirección de la app'), url)),
-        soloPlataforma, hojaOtros,
+          h('div', { class: 'campo ancho' }, h('label', { for: 'em-url' }, 'Dirección de la app (fuera de SIC)'), url)),
+        cajaCarpeta, soloPlataforma, hojaOtros,
         h('div', { class: 'campo' }, h('span', { class: 'etq' }, 'Roles que lo ven (el administrador ve todo)'), roles),
         h('label', { class: 'casilla' }, activo, h('span', null, 'Módulo activo')),
         sec, err, btn);
@@ -1118,7 +1076,7 @@
 
   function mostrarSecreto(modulo, secreto) {
     modal('Secreto del módulo', function () {
-      return [h('p', { class: 'parrafo' }, 'Se muestra una sola vez. Péguelo en el Apps Script de la plataforma: Configuración del proyecto › Propiedades del script.'),
+      return [h('p', { class: 'parrafo' }, 'Se muestra una sola vez. Agregue estas dos propiedades en el Apps Script del módulo: Configuración del proyecto › Propiedades del script.'),
         h('div', { class: 'credencial' },
           h('div', null, h('small', null, 'Propiedad'), h('b', null, 'SSO_MODULO')), h('div', null, h('small', null, 'Valor'), h('code', null, modulo)),
           h('div', null, h('small', null, 'Propiedad'), h('b', null, 'SSO_SECRETO')), h('div', null, h('small', null, 'Valor'), h('code', { class: 'secreto' }, secreto))),
@@ -1139,7 +1097,7 @@
       cuerpo))));
     S.admin.modulos.forEach(function (m) {
       cuerpo.appendChild(h('tr', { class: m.activo ? '' : 'anulada' },
-        h('td', null, h('div', { class: 'mod-celda' }, icoReal(h('span', { class: 'ico chico t-' + m.tipo }, m.icono), m), h('b', null, m.nombre))),
+        h('td', null, h('div', { class: 'mod-celda' }, icoReal(h('span', { class: 'ico chico t-' + m.tipo }, m.icono), { url: direccionAdmin(m), id: m.id }), h('b', null, m.nombre))),
         roles.map(function (r) {
           const sel = selector([['', 'Sin acceso']].concat(m.roles_modulo.map(function (x) { return [x.clave, x.nombre]; })), m.defecto[r.clave] || '',
             { 'data-mod': m.id, 'data-rol': r.clave, 'aria-label': m.nombre + ' · ' + r.nombre, class: 'sel-permiso' + (m.defecto[r.clave] ? ' con' : '') });

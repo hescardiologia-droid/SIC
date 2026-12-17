@@ -152,6 +152,15 @@
   // Si se cierra la sesión de SIC en otra pestaña, esta también sale (equipos compartidos).
   window.addEventListener('storage', function (ev) { if (ev.key === L.sesion && !ev.newValue) location.href = RAIZ; });
 
-  window.SIC_MARCO = { token: token, tokenActual: function () { const a = acceso(); return a ? a.t : ''; }, irASIC: function () { location.href = RAIZ; }, salir: salir, carpeta: CARPETA };
+  /** Quién es y qué rol tiene en este módulo, según el acceso firmado. Solo para mostrarlo: el servidor lo comprueba siempre. */
+  function persona() {
+    const a = acceso();
+    if (!a) return null;
+    const b = atob(a.t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'));
+    const c = JSON.parse(decodeURIComponent(Array.from(b).map(function (x) { return '%' + ('0' + x.charCodeAt(0).toString(16)).slice(-2); }).join('')));
+    return { usuario: c.u, nombre: c.n, rol: c.r, medico: c.m || '', debe_cambiar: false };
+  }
+
+  window.SIC_MARCO = { token: token, tokenActual: function () { const a = acceso(); return a ? a.t : ''; }, persona: persona, irASIC: function () { location.href = RAIZ; }, salir: salir, carpeta: CARPETA };
   barra();
 })();

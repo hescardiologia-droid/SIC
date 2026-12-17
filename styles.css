@@ -353,3 +353,8 @@ table.matriz .sel-permiso { min-height: 36px; padding: 4px 8px; font-size: 13.5p
 .filtros .casilla { flex: 1 1 220px; }
 .campo > label.casilla { display: flex; font-weight: 400; margin-bottom: 0; }
 .casilla + .btn, .casilla + div[role=alert] + .btn { margin-top: 12px; }
+
+/* ============================== SIC 2.1 ============================== */
+.fila-revision { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--linea); }
+.fila-revision .tenue { font-size: 13.5px; }
+.fila-revision .chip { flex: none; }
