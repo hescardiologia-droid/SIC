@@ -337,3 +337,19 @@ tr.alerta-fila td { background: #fffaf0; }
 .modulo.atenuado .arte-img { filter: grayscale(1); }
 .ico.con-img { background-size: cover; background-position: center; color: transparent; }
 @media (max-width: 420px) { .arte { width: 44%; } .modulo.con-arte .nombre, .modulo.con-arte .nota { max-width: 70%; } }
+
+/* ============================== SIC 2.0 ============================== */
+a.modulo { width: 100%; min-height: 150px; }
+.lista-accesos { border: 1px solid var(--linea); border-radius: 10px; padding: 6px 12px 10px; margin-bottom: 14px; }
+.grupo-accesos { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--tinta-2); margin: 10px 0 2px; }
+.fila-acceso { display: grid; grid-template-columns: 1fr minmax(130px, 170px); gap: 4px 12px; align-items: center; padding: 4px 0; font-size: 14.5px; color: var(--tinta-2); }
+.fila-acceso.con { color: var(--tinta); font-weight: 600; }
+.fila-acceso select { min-height: 36px; padding: 4px 8px; font-size: 14px; }
+.fila-acceso input { grid-column: 1 / -1; }
+.fila-acceso.con select, .sel-permiso.con { border-color: #9fcdb2; background: var(--ok-suave); color: var(--ok); font-weight: 600; }
+table.matriz .sel-permiso { min-height: 36px; padding: 4px 8px; font-size: 13.5px; min-width: 128px; }
+.clave-temporal { font: 700 15px ui-monospace, Menlo, Consolas, monospace; user-select: all; }
+.candidato .aviso { margin: 0; }
+.filtros .casilla { flex: 1 1 220px; }
+.campo > label.casilla { display: flex; font-weight: 400; margin-bottom: 0; }
+.casilla + .btn, .casilla + div[role=alert] + .btn { margin-top: 12px; }

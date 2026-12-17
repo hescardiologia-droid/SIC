@@ -1,0 +1,29 @@
+/* Barra de SIC dentro de los módulos. Clases con prefijo "sic-" para no chocar con los estilos de cada módulo. */
+.sic-marco { display: flex; align-items: center; gap: 10px; background: #2a2f5b; color: #fff; font: 13.5px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  padding: calc(4px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left)); }
+.sic-marco a, .sic-marco button, .sic-marco select { color: #fff; font: inherit; }
+.sic-inicio { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; font-weight: 700; min-height: 34px; padding: 0 10px 0 4px; border-radius: 7px; white-space: nowrap; }
+.sic-inicio img { width: 24px; height: 24px; border-radius: 6px; }
+.sic-inicio:hover, .sic-salir:hover { background: rgba(255, 255, 255, .16); }
+.sic-modulo, .sic-cambiar { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sic-modulo { opacity: .85; }
+.sic-marco .sic-cambiar { width: auto; max-width: 46vw; min-height: 32px; padding: 2px 8px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 7px; background: #3a4073; }
+.sic-quien { margin-left: auto; opacity: .85; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sic-salir { background: none; border: 1px solid rgba(255, 255, 255, .35); border-radius: 7px; min-height: 32px; padding: 2px 12px; font-weight: 600; cursor: pointer; }
+.sic-marco a:focus-visible, .sic-marco button:focus-visible, .sic-marco select:focus-visible { outline: 3px solid rgba(255, 255, 255, .6); outline-offset: 1px; }
+/* La barra propia del módulo queda fija debajo del borde (en iPhone, debajo de la zona de la cámara) */
+body.con-sic .barra { padding-top: 10px; top: env(safe-area-inset-top); }
+body.con-sic::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: #2a2f5b; z-index: 30; }
+body.con-sic .acceso { min-height: calc(100dvh - 42px); }
+.sic-velo { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 20, 45, .72); display: grid; place-items: center; padding: 20px; }
+.sic-caja { background: #fff; color: #17212b; border-radius: 16px; padding: 24px; width: 100%; max-width: 380px; box-shadow: 0 20px 50px rgba(0, 0, 0, .35); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+.sic-caja h2 { margin: 0 0 6px; font-size: 20px; }
+.sic-caja p { margin: 0 0 14px; color: #51606f; }
+.sic-caja label { display: block; font-weight: 600; margin-bottom: 5px; }
+.sic-caja input { width: 100%; border: 1.5px solid #d9e0e7; border-radius: 9px; padding: 9px 11px; min-height: 42px; font: inherit; }
+.sic-caja [role=alert] { color: #b3261e; font-size: 14px; min-height: 20px; margin: 6px 0; }
+.sic-btn { width: 100%; min-height: 44px; border: 0; border-radius: 9px; background: #1e7d4f; color: #fff; font: inherit; font-weight: 650; cursor: pointer; }
+.sic-btn.claro { background: none; color: #51606f; margin-top: 6px; }
+.sic-btn[disabled] { opacity: .6; }
+@media (max-width: 560px) { .sic-quien { display: none; } .sic-salir { margin-left: auto; } }
+@media print { .sic-marco, body.con-sic::before { display: none; } }
