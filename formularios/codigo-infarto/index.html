@@ -205,6 +205,28 @@ color:#5a3a00; font-size:15px;
 .aviso-contra strong{ display:block; margin-bottom:6px; }
 .aviso-contra ul{ margin:0; padding-left:20px; }
 
+/* Guía de prioridad de traslado: mismo estilo, siempre visible (solo en pantalla, no va al Word) */
+.aviso-prioridad{ display:block; }
+.aviso-prioridad p{ margin:0 0 4px; }
+.aviso-prioridad ol{ margin:0; padding-left:22px; }
+.aviso-prioridad li{ margin-bottom:3px; }
+.aviso-prioridad strong.segunda{ margin-top:14px; }
+
+/* Botones de cada mensaje: generar, copiar y WhatsApp */
+.botones-mensaje{ display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; }
+.botones-mensaje button, .botones-mensaje a{
+flex:1 1 150px; width:auto; margin:0; padding:12px; box-sizing:border-box;
+font-family:inherit; font-size:16px; line-height:1.2; text-align:center; text-decoration:none;
+color:#fff; border-radius:6px; cursor:pointer;
+}
+.botones-mensaje .generar{ flex:2 1 230px; }
+.botones-mensaje .copiar{ background:#555; }
+.botones-mensaje .copiar:hover{ background:#333; }
+.botones-mensaje .copiar.listo{ background:#1d6b33; }
+.botones-mensaje .wa{ background:#147a43; }
+.botones-mensaje .wa:hover{ background:#0e5c32; }
+#mensajePaciente, #mensajeChat{ overflow-wrap:anywhere; }
+
 /* Lista de verificación desplegable */
 .checklist{ position:relative; margin-top:5px; }
 button.checklist-boton{
@@ -654,6 +676,7 @@ margin:0; font-weight:normal; font-size:14px;
 <option>ICP de rescate</option>
 <option>ICP post trombólisis</option>
 <option>Trombólisis y posterior ICP</option>
+<option>FarmacoInvasiva</option>
 </select>
 
 <label>Comentarios e indicaciones extras</label>
@@ -684,6 +707,32 @@ margin:0; font-weight:normal; font-size:14px;
 
 </select> 
 
+<label for="prioridad">¿Prioridad de transporte?</label>
+<select id="prioridad" style="width:100%">
+
+<option></option>
+<option>PRIORIDAD 1</option>
+<option>PRIORIDAD 2</option>
+
+</select>
+
+<div class="aviso-contra aviso-prioridad">
+<strong>PRIORIDAD 1 DE TRASLADO: inmediato</strong>
+<p>El traslado debe realizarse de forma expedita en cualquiera de estas condiciones:</p>
+<ol>
+<li>Paciente aceptado para ICP primaria o ya trombolizado con turno asignado en la sala de cateterismo.</li>
+<li>Insuficiencia cardiaca: Killip-Kimball II, III o IV.</li>
+<li>Inestabilidad hemodinámica (hipotensión o choque) o eléctrica (arritmias ventriculares, bloqueo AV avanzado), o complicación mecánica confirmada o sospechada.</li>
+<li>Dolor torácico persistente o recurrente.</li>
+<li>Trombólisis fallida.</li>
+<li>Hospital periférico sin trombolítico disponible (el traslado puede ser a este centro o al centro con trombolítico más cercano).</li>
+</ol>
+<strong class="segunda">PRIORIDAD 2 DE TRASLADO: hasta 6 horas después de la activación</strong>
+<p>El paciente debe cumplir lo siguiente:</p>
+<ol>
+<li>Killip-Kimball I, trombólisis efectiva, sin dolor y estable.</li>
+</ol>
+</div>
 
 <label>Destino</label>
 
@@ -728,21 +777,29 @@ margin:0; font-weight:normal; font-size:14px;
 
 <h4>PARA MEDICO QUE PRESENTO EL CASO</h4>
 <div id="mensajePaciente" class="result"></div>
-<button type="button" onclick="generarMensajePaciente()">
-Generar mensaje para médico</button>
+<div class="botones-mensaje">
+<button type="button" class="generar" onclick="generarMensajePaciente()">Generar mensaje para médico</button>
+<button type="button" class="copiar" onclick="copiarMensaje('medico', this)">Copiar</button>
+<a class="wa" href="https://wa.me/" target="_blank" rel="noopener" role="button" onclick="return enviarWhatsApp('medico', this)">Enviar por WhatsApp</a>
+</div>
   
 <h4>PARA CHAT DE CODIGO INFARTO</h4>
 <div id="mensajeChat" class="result"></div>
-<button type="button" onclick="generarMensajeChat()">
-Generar mensaje para chat</button>
+<div class="botones-mensaje">
+<button type="button" class="generar" onclick="generarMensajeChat()">Generar mensaje para chat</button>
+<button type="button" class="copiar" onclick="copiarMensaje('chat', this)">Copiar</button>
+<a class="wa" href="https://wa.me/" target="_blank" rel="noopener" role="button" onclick="return enviarWhatsApp('chat', this)">Enviar por WhatsApp</a>
+</div>
 
 <p class="enlace-consulta">
-<a id="enlaceConsulta" href="../../../codigo-infarto/consulta/">Consulta de casos anteriores y estadísticas</a>
+<a id="enlaceConsulta" href="/codigo-infarto/consulta/">Consulta de casos anteriores y estadísticas</a>
 <span id="notaConsulta">(requiere usuario y contraseña)</span>
 </p>
 <script>
-// Si en este equipo hay una sesión de SIC con acceso a los casos, el enlace entra por SIC, sin otra contraseña.
+// Este archivo es el mismo en el repositorio codigo-infarto y en SIC. Dentro de SIC, si en este equipo hay una sesión
+// con acceso a los casos, el enlace entra por SIC, sin otra contraseña.
 (function(){
+  if(location.pathname.indexOf("/SIC/") !== 0) return;
   try {
     var a = JSON.parse(localStorage.getItem("sic_accesos") || "{}");
     if (!Object.keys(a).some(function(k){ return a[k].c === "modulos/casos-codigo-infarto/"; })) return;
@@ -1658,7 +1715,8 @@ addSection("9. Tratamiento farmacologico al momento que se presenta:",
 
 // LOGISTICA
 addSection("10. Logística y transporte",
-"¿Necesita transporte? " + val("transorte") + val("ambulancia") + "\n"
+"¿Necesita transporte? " + val("transorte") + val("ambulancia") + "\n" +
+"Prioridad de transporte: " + val("prioridad") + "\n"
 );
 
 // RESOLUCION
@@ -1948,6 +2006,7 @@ return "Se ACEPTA paciente: " + val("nombre") + "\n" +
 "Hora estimada de llegada: " + val("arrivo") + "\n\n" +
 "Diagnostico: " + diagnosticosSeleccionados().join(", ") + "\n\n" +
 "Transporte: " + val("ambulancia") + "\n" +
+"Prioridad de transporte: " + val("prioridad") + "\n" +
 "Medico de contacto: " + val("medico") + ", Telefono de contacto: " + val("telefono")
 ;
 
@@ -1955,6 +2014,44 @@ return "Se ACEPTA paciente: " + val("nombre") + "\n" +
 
 function generarMensajeChat(){
 document.getElementById("mensajeChat").innerText = textoMensajeChat();
+}
+
+// Copiar y WhatsApp siempre vuelven a generar el mensaje: lo que sale es lo que dice el formulario en ese momento.
+function mensajeListo(cual){
+  if(cual === "chat"){ generarMensajeChat(); return textoMensajeChat(); }
+  generarMensajePaciente();
+  const texto = textoMensajePaciente();
+  if(!texto) alert("Primero seleccione un destino: sin él no se pueden generar las indicaciones para el médico.");
+  return texto;
+}
+
+async function copiarMensaje(cual, boton){
+  const texto = mensajeListo(cual);
+  if(!texto) return;
+  let copiado = false;
+  try { await navigator.clipboard.writeText(texto); copiado = true; }
+  catch(e){ // navegadores antiguos o sin permiso
+    const t = document.createElement("textarea");
+    t.value = texto;
+    t.style.cssText = "position:fixed; top:0; left:0; opacity:0";
+    document.body.appendChild(t);
+    t.select();
+    try { copiado = document.execCommand("copy"); } catch(e2){}
+    t.remove();
+  }
+  if(!copiado){ alert("No se pudo copiar. Seleccione el texto del mensaje y cópielo a mano."); return; }
+  boton.innerText = "Copiado ✓";
+  boton.classList.add("listo");
+  clearTimeout(boton._t);
+  boton._t = setTimeout(() => { boton.innerText = "Copiar"; boton.classList.remove("listo"); }, 2000);
+}
+
+// Abre WhatsApp con el mensaje escrito; el contacto o grupo se elige dentro de WhatsApp y nada se envía solo.
+function enviarWhatsApp(cual, enlace){
+  const texto = mensajeListo(cual);
+  if(!texto) return false;
+  enlace.href = "https://wa.me/?text=" + encodeURIComponent(texto);
+  return true;
 }
 
 $(document).ready(function() {
@@ -2048,6 +2145,7 @@ function construirRegistro(){
     "Dosis de carga": val("dosis"),
     "Necesita transporte": val("transorte"),
     "Transporte": val("ambulancia"),
+    "Prioridad de transporte": val("prioridad"),
     "Resolución": val("resolucion"),
     "Destino": val("destino"),
     "Médico que atiende": val("dr_atiende"),
