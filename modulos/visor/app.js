@@ -21,7 +21,8 @@
 
   const S = {
     token: '', usuario: null, fuentes: [], filas: [], estadoFuentes: [], generado: '', cargadoEn: 0, cargando: false, errorCarga: '',
-    ui: { q: '', plat: '', estudio: '', desde: '', hasta: '', rep: '', medico: '', orden: 'fecha', dir: -1, limite: POR_PAGINA, masFiltros: false },
+    ui: { q: '', plat: '', estudio: '', desde: '', hasta: '', rep: '', medico: '', dicom: '', orden: 'fecha', dir: -1, limite: POR_PAGINA, masFiltros: false },
+    dicomDesde: '',
     archivos: new Map(), usuarios: null, fichaAbierta: null
   };
 
@@ -256,6 +257,9 @@
     o.expN = claveExpediente(o.exp);
     o.nomP = palabrasNombre(o.nombre);
     o.fnacN = aIso(o.fnac);
+    o.eco = /^eco/.test(o.estudioN);
+    o.dicom = o.dcm ? o.dcm.replace(/^\?/, '').split(' ').filter(Boolean) : [];   // StudyInstanceUID del estudio en el servidor DICOM
+    o.dicomConfirmar = o.dcm.charAt(0) === '?';
     o.busca = norm([o.nombre, o.exp, o.id, o.estudio, o.proc, o.proc2, o.realizado, o.dx, fuente(o.f).nombre, fechaCorta(o.fecha)].join(' '));
     return o;
   }
@@ -271,6 +275,7 @@
       const r = await (previa || api('censo', { fresco: !!fresco }));
       S.filas = r.filas.map(function (arr) { return aObjeto(r.columnas, arr); });
       S.estadoFuentes = r.fuentes || [];
+      S.dicomDesde = r.dicom_desde || '';
       S.generado = r.generado || '';
       S.cargadoEn = Date.now();
     } catch (e) {
@@ -343,6 +348,7 @@
       return (!u.plat || f.f === u.plat) && (!u.estudio || f.estudioN === u.estudio) && (!u.medico || f.realizado === u.medico) &&
         (!u.desde || f.fecha >= u.desde) && (!u.hasta || f.fecha <= u.hasta) &&
         (!u.rep || (u.rep === 'con' ? f.rep === 'ok' || f.rep === 'revisar' : u.rep === 'revisar' ? f.rep === 'revisar' : f.rep === '' || f.rep === 'otros')) &&
+        (!u.dicom || (u.dicom === 'con' ? f.dicom.length > 0 : u.dicom === 'confirmar' ? f.dicomConfirmar : f.eco && !f.dicom.length && f.fecha >= S.dicomDesde)) &&
         palabras.every(function (p) { return f.busca.indexOf(p) >= 0; });
     });
     const orden = {
@@ -381,6 +387,13 @@
     if (f.rep === 'otros') return h('span', { class: 'chip gris', title: 'Archivos de la hoja anterior (puede incluir el reporte)' }, 'Archivos anteriores');
     return h('span', { class: 'tenue' }, 'Sin reporte');
   }
+  /** Marca de los ecocardiogramas que tienen su estudio en el servidor DICOM. */
+  function chipDicom(f) {
+    if (!f.dicom.length) return null;
+    return f.dicomConfirmar
+      ? h('span', { class: 'chip alerta dicom', title: 'Estudio DICOM propuesto: coincide el nombre y la fecha; falta confirmar que sea el mismo paciente' }, 'DICOM ?')
+      : h('span', { class: 'chip azul dicom', title: 'Tiene su estudio en el servidor DICOM (imágenes y videos)' }, '▶ DICOM');
+  }
 
   function opcionesEstudio() {
     const c = {};
@@ -409,7 +422,7 @@
     const fallas = S.estadoFuentes.filter(function (x) { return !x.ok; });
     const total = S.filas.length;
     const visibles = filtrar();
-    const activos = [u.estudio, u.desde, u.hasta, u.rep, u.medico].filter(Boolean).length;
+    const activos = [u.estudio, u.desde, u.hasta, u.rep, u.medico, u.dicom].filter(Boolean).length;
     const refiltrar = function () { u.limite = POR_PAGINA; pintar(); };
     const filtro = function (id, etiqueta, control) { return h('div', { class: 'campo chico' }, h('label', { for: id }, etiqueta), control); };
     const buscar = h('input', { type: 'search', id: 'f-buscar', value: u.q, autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search',
@@ -417,7 +430,7 @@
       oninput: function (ev) { u.q = ev.target.value; clearTimeout(vistaCenso._t); vistaCenso._t = setTimeout(refiltrar, 200); } });
     const masFiltros = window.matchMedia && window.matchMedia('(max-width: 800px)').matches;
     const verMas = !masFiltros || u.masFiltros || activos > 0;
-    const limpiar = function () { Object.assign(u, { q: '', plat: '', estudio: '', desde: '', hasta: '', rep: '', medico: '' }); refiltrar(); };
+    const limpiar = function () { Object.assign(u, { q: '', plat: '', estudio: '', desde: '', hasta: '', rep: '', medico: '', dicom: '' }); refiltrar(); };
 
     agregar(main, [
       h('div', { class: 'cab' }, h('h2', null, 'Censo de estudios completados'),
@@ -442,6 +455,8 @@
           filtro('f-desde', 'Desde', h('input', { type: 'date', id: 'f-desde', value: u.desde, onchange: function (ev) { u.desde = ev.target.value; refiltrar(); } })),
           filtro('f-hasta', 'Hasta', h('input', { type: 'date', id: 'f-hasta', value: u.hasta, onchange: function (ev) { u.hasta = ev.target.value; refiltrar(); } })),
           filtroSelectGen('f-rep', 'Reporte', [['', 'Todos'], ['con', 'Con reporte'], ['sin', 'Sin reporte'], ['revisar', 'Por revisar']], u.rep, function (v) { u.rep = v; refiltrar(); }),
+          filtroSelectGen('f-dicom', 'Estudio DICOM', [['', 'Todos'], ['con', 'Con estudio DICOM'], ['sin', 'Ecos sin estudio DICOM'], ['confirmar', 'DICOM por confirmar']],
+            u.dicom, function (v) { u.dicom = v; refiltrar(); }),
           filtroSelectGen('f-medico', 'Realizado por', [['', 'Todos']].concat(opcionesMedico()), u.medico, function (v) { u.medico = v; refiltrar(); })
         ] : null),
       h('div', { class: 'resumen-filtro' },
@@ -480,7 +495,7 @@
           h('td', { class: 'c-proc' }, resaltar(f.proc) || '—', f.proc2 ? h('span', { class: 'tenue', style: 'display:block' }, f.proc2) : null),
           h('td', { class: 'c-plat' }, chipPlat(f.f)),
           h('td', { class: 'c-real' + (f.realizado ? '' : ' sin-dato'), 'data-e': 'Realizó' }, f.realizado || h('span', { class: 'tenue' }, '—')),
-          h('td', { class: 'rep' }, celdaReporte(f)));
+          h('td', { class: 'rep' }, celdaReporte(f), chipDicom(f) ? [' ', chipDicom(f)] : null));
       })))),
     h('div', { class: 'pie-tabla' }, h('span', null, 'Mostrando ' + vis.length.toLocaleString('es') + ' de ' + filas.length.toLocaleString('es')),
       filas.length > vis.length ? h('button', { class: 'btn chico', onclick: function () { u.limite += POR_PAGINA; pintar(); } }, 'Mostrar más') : null));
@@ -643,12 +658,13 @@
         'En ' + (r.plataforma || fuente(f.f).nombre) + ' este estudio no tiene reporte vinculado. Puede vincularse desde esa plataforma.');
     }
 
+    const dicom = seccionDicom(f, r.dicom);
     const otros = otrosDelPaciente(f);
     const comentario = d.comentario ? h('section', { class: 'ficha todo' }, h('h3', null, 'Comentario'),
       h('p', { class: 'texto-largo' }, d.comentario), d.comentario_por ? h('p', { class: 'tenue', style: 'margin:6px 0 0;font-size:13px' }, 'Guardado por ' + d.comentario_por) : null) : null;
 
     if (f.f === 'suelto') {
-      return [reporte,
+      return [reporte, dicom,
         h('div', { class: 'aviso info todo', style: 'margin:0' }, 'Este reporte está en la ', d.carpeta ? d.carpeta.toLowerCase() : 'carpeta de reportes',
           ', pero no está vinculado a ninguna solicitud de las plataformas. Los datos vienen del nombre o del texto del PDF.'),
         seccion('Paciente', h('dl', { class: 'datos' }, dato('ID del paciente', d.expediente), dato('Fecha de nacimiento', d.fnac), dato('Edad', edadTexto(d)))),
@@ -659,6 +675,7 @@
     const cita = d.cita_fecha ? fechaCorta(d.cita_fecha) + (d.cita_hora ? ' · ' + hora12(d.cita_hora) : '') : '';
     return [
       reporte,
+      dicom,
       d.completado === 'sin_marcar' ? h('div', { class: 'aviso alerta todo', style: 'margin:0' }, 'En ' + r.plataforma + ' este estudio todavía figura como pendiente: tiene reporte, pero no se ha marcado como realizado.') : null,
       seccion('Paciente', h('dl', { class: 'datos' },
         dato('Expediente', d.expediente), dato('Fecha de nacimiento', d.fnac), dato('Edad', edadTexto(d)), dato('Sexo', d.sexo),
@@ -685,6 +702,46 @@
     ];
   }
 
+  /**
+   * Estudio DICOM (servidor Orthanc del hospital): se abre con el visor del servidor. Solo funciona dentro de la red del hospital.
+   * dc: lo que devuelve la ficha (null si el estudio no es un ecocardiograma).
+   */
+  function seccionDicom(f, dc) {
+    if (!dc) return null;
+    if (!dc.estudios || !dc.estudios.length) {
+      if (dc.ok === false) return h('div', { class: 'aviso alerta todo', style: 'margin:0' }, 'No se pudo consultar la hoja de estudios DICOM' + (dc.error ? ': ' + dc.error : '.'));
+      if (!dc.desde || !f.fecha || f.fecha < dc.desde) return null;   // anterior a que el servidor empezara a guardar estudios
+      return h('section', { class: 'todo sin-reporte sin-dicom' }, h('b', null, 'Sin estudio DICOM. '),
+        'No se encontró en el servidor un estudio de este paciente ese día. Puede haberse hecho en un equipo sin licencia DICOM, ',
+        'o el nombre o el ID se escribieron distinto en el equipo.');
+    }
+    const varios = dc.estudios.length > 1;
+    return h('section', { class: 'todo dicom-caja' + (dc.confirmar ? ' por-confirmar' : '') },
+      h('div', { class: 'dicom-cab' }, h('h3', null, varios ? 'Estudios DICOM (' + dc.estudios.length + ')' : 'Estudio DICOM'),
+        h('span', { class: 'tenue' }, 'Imágenes y videos en el servidor del hospital: solo abren desde la red del hospital.')),
+      dc.confirmar ? h('div', { class: 'aviso alerta', style: 'margin:0 0 10px' }, h('b', null, 'Estudio por confirmar. '),
+        'Coinciden el nombre y la fecha, pero no el expediente ni la fecha de nacimiento. Antes de usarlo, verifique en el estudio que sea el mismo paciente.') : null,
+      dc.estudios.map(function (e) { return tarjetaDicom(e); }));
+  }
+  function tarjetaDicom(e) {
+    const lienzo = h('div', { class: 'dicom-lienzo', hidden: true });
+    const mostrar = h('button', { class: 'btn', type: 'button', onclick: function () {
+      if (!lienzo.hidden) { lienzo.hidden = true; lienzo.textContent = ''; mostrar.textContent = 'Mostrar aquí'; return; }
+      lienzo.appendChild(h('iframe', { src: e.ver, title: 'Estudio DICOM', allow: 'fullscreen' }));
+      lienzo.appendChild(h('p', { class: 'tenue' }, 'Si no aparece, use "Ver estudio": el servidor puede no permitir mostrarse dentro de otra página.'));
+      lienzo.hidden = false;
+      mostrar.textContent = 'Ocultar';
+    } }, 'Mostrar aquí');
+    const enlace = function (url, texto, clase) { return url ? h('a', { class: 'btn ' + (clase || ''), href: url, target: '_blank', rel: 'noopener noreferrer' }, texto) : null; };
+    return h('div', { class: 'dicom-estudio' },
+      h('div', { class: 'dicom-fila' },
+        h('div', { class: 'dicom-quien' }, h('b', null, (fechaCorta(e.fecha) || '') + (e.hora ? ' · ' + e.hora.slice(0, 5) : '') + (e.equipo ? ' · ' + e.equipo : '')),
+          h('span', { class: 'tenue' }, [e.paciente, e.id_equipo ? 'ID en el equipo: ' + e.id_equipo : '', e.fnac ? 'Nac. ' + e.fnac : ''].filter(Boolean).join(' · '))),
+        h('div', { class: 'dicom-acc' }, enlace(e.ver, 'Ver estudio', 'primario'), enlace(e.ohif, 'Ver en OHIF'), e.ver ? mostrar : null)),
+      h('dl', { class: 'datos' }, dato('Imágenes y videos', e.imagenes), dato('Realizado por', e.realizado), dato('Tipo', e.tipo && e.tipo !== 'Ninguno' ? e.tipo : '')),
+      lienzo);
+  }
+
   /** La solicitud vinculada (evaluación de trasplante ↔ su ecocardiograma), con enlace si está en el censo. */
   function enlaceVinculada(f, id) {
     if (!id) return '';
@@ -700,7 +757,7 @@
         const ir = function () { if (S.fichaAbierta && S.fichaAbierta.ir) S.fichaAbierta.ir(x); };
         return h('li', { tabindex: '0', onclick: ir, onkeydown: function (ev) { if (ev.key === 'Enter') ir(); } },
           h('span', { class: 'f' }, fechaCorta(x.fecha) || '—'),
-          h('span', { class: 'crece' }, h('b', null, x.estudio || '—'), ' ', chipPlat(x.f), ' ', celdaReporte(x),
+          h('span', { class: 'crece' }, h('b', null, x.estudio || '—'), ' ', chipPlat(x.f), ' ', celdaReporte(x), chipDicom(x) ? [' ', chipDicom(x)] : null,
             h('span', { class: 'tenue', style: 'display:block' }, (x.nombre || '') + (x.exp ? ' · Exp. ' + x.exp : '') + ' · ' + o.por)),
           h('span', { class: 'tenue' }, '›'));
       })) : h('p', { class: 'tenue', style: 'margin:0' }, 'No se encontraron otros estudios con el mismo expediente o nombre.'));

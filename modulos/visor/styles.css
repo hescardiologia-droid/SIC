@@ -238,3 +238,23 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
   .tabla-caja { box-shadow: none; border: 1px solid #ccc; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition: none !important; } }
+
+/* ============================== Estudio DICOM ============================== */
+.chip.dicom { margin-left: 2px; }
+.dicom-caja { background: #fff; border: 1.5px solid #b9d0e6; border-radius: 10px; padding: 12px 14px; }
+.dicom-caja.por-confirmar { border-color: #f1d9a6; }
+.dicom-cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
+.dicom-cab h3 { margin: 0; font-size: 12.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--azul); }
+.dicom-cab .tenue { font-size: 12.5px; color: var(--tinta-2); }
+.dicom-estudio { border-top: 1px solid #e3ebf3; padding: 10px 0 2px; }
+.dicom-cab + .dicom-estudio, .dicom-caja > .aviso + .dicom-estudio { border-top: 0; padding-top: 2px; }
+.dicom-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-bottom: 8px; }
+.dicom-quien { display: flex; flex-direction: column; min-width: 0; }
+.dicom-quien .tenue { font-size: 13px; color: var(--tinta-2); overflow-wrap: anywhere; }
+.dicom-acc { display: flex; flex-wrap: wrap; gap: 8px; }
+.dicom-lienzo { margin-top: 10px; }
+.dicom-lienzo iframe { width: 100%; height: min(78vh, 900px); border: 1px solid var(--linea); border-radius: 8px; background: #000; }
+.dicom-lienzo p { font-size: 12.5px; margin: 6px 2px 0; }
+.sin-dicom { border-color: #cddcea; }
+@media (max-width: 560px) { .dicom-acc { width: 100%; } .dicom-acc .btn { flex: 1 1 auto; } }
+@media print { .dicom-acc, .dicom-lienzo { display: none; } }
