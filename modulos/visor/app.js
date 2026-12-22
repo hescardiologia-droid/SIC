@@ -510,14 +510,99 @@
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     const blob = new Blob([bytes], { type: d.tipo });
-    const a = { url: URL.createObjectURL(blob), tipo: d.tipo, nombre: d.nombre };
+    const a = { url: URL.createObjectURL(blob), blob: blob, tipo: d.tipo, nombre: d.nombre };
     S.archivos.set(llave, a);
-    if (S.archivos.size > 20) { const vieja = S.archivos.keys().next().value; URL.revokeObjectURL(S.archivos.get(vieja).url); S.archivos.delete(vieja); }
+    if (S.archivos.size > 20) { const vieja = S.archivos.keys().next().value; soltarArchivo(S.archivos.get(vieja)); S.archivos.delete(vieja); }
     return a;
   }
-  function visor(url) {
+  /* ---------- girar imágenes y PDF de Periféricos (los EKG que llegan de lado) ---------- */
+  // Solo en los archivos de Periféricos. El giro cambia cómo se ve aquí: el archivo en Drive no se modifica.
+  // Se recuerda mientras la página siga abierta, también al volver a abrir el mismo estudio.
+  const GIROS = new Map();
+  const MAX_PIXELES = 16000000;   // límite de los teléfonos para dibujar una imagen
+  const PDF_LIB = '../censo-perifericos/vendor/pdf-lib.min.js';   // la misma copia que usa el módulo de Periféricos
+  let promesaPdfLib = null;
+  function seGira(f) { return f.f === 'perif'; }
+  function cargarPdfLib() {
+    if (window.PDFLib) return Promise.resolve(window.PDFLib);
+    if (!promesaPdfLib) {
+      promesaPdfLib = new Promise(function (ok, mal) {
+        const sc = document.createElement('script');
+        sc.src = PDF_LIB;
+        sc.onload = function () { if (window.PDFLib) ok(window.PDFLib); else mal(new Error('No se pudo preparar la herramienta para girar el PDF.')); };
+        sc.onerror = function () { promesaPdfLib = null; sc.remove(); mal(new Error('No se pudo cargar la herramienta para girar el PDF. Revise su conexión e intente de nuevo.')); };
+        document.head.appendChild(sc);
+      });
+    }
+    return promesaPdfLib;
+  }
+  function soltarArchivo(a) {
+    URL.revokeObjectURL(a.url);
+    Object.keys(a.girados || {}).forEach(function (g) { a.girados[g].then(function (u) { URL.revokeObjectURL(u); }, function () { /* nada */ }); });
+  }
+  function urlGirada(a, grados) {
+    if (!grados) return Promise.resolve(a.url);
+    a.girados = a.girados || {};
+    if (!a.girados[grados]) {
+      a.girados[grados] = (a.tipo === 'application/pdf' ? pdfGirado(a, grados) : imagenGirada(a, grados))
+        .catch(function (e) { delete a.girados[grados]; throw e; });
+    }
+    return a.girados[grados];
+  }
+  function imagenGirada(a, grados) {
+    return new Promise(function (ok, mal) {
+      const img = new Image();
+      img.onload = function () {
+        const w = img.naturalWidth, alto = img.naturalHeight;
+        const esc = Math.min(1, Math.sqrt(MAX_PIXELES / (w * alto)));
+        const ew = Math.round(w * esc), eh = Math.round(alto * esc);
+        const lado = grados % 180 !== 0;
+        const lienzo = document.createElement('canvas');
+        lienzo.width = lado ? eh : ew;
+        lienzo.height = lado ? ew : eh;
+        const ctx = lienzo.getContext('2d');
+        ctx.translate(lienzo.width / 2, lienzo.height / 2);
+        ctx.rotate(grados * Math.PI / 180);
+        ctx.drawImage(img, -ew / 2, -eh / 2, ew, eh);
+        lienzo.toBlob(function (b) { if (b) ok(URL.createObjectURL(b)); else mal(new Error('No se pudo girar la imagen.')); },
+          a.tipo === 'image/png' ? 'image/png' : 'image/jpeg', 0.92);
+      };
+      img.onerror = function () { mal(new Error('No se pudo girar la imagen.')); };
+      img.src = a.url;
+    });
+  }
+  async function pdfGirado(a, grados) {
+    const L = await cargarPdfLib();
+    let doc;
+    try { doc = await L.PDFDocument.load(new Uint8Array(await a.blob.arrayBuffer()), { ignoreEncryption: true }); } catch (e) { throw new Error('No se pudo girar este PDF: puede estar dañado o protegido.'); }
+    doc.getPages().forEach(function (p) { p.setRotation(L.degrees((p.getRotation().angle + grados) % 360)); });
+    return URL.createObjectURL(new Blob([await doc.save()], { type: 'application/pdf' }));
+  }
+  /** Botones ⟲ ⟳. Cada giro llama a aplicar(url, grados) con la versión girada del archivo. */
+  function botonesGiro(llave, a, aplicar) {
+    const aviso = h('span', { class: 'giro-aviso', 'aria-live': 'polite' });
+    let turno = 0;
+    const girar = function (delta) {
+      const g = ((GIROS.get(llave) || 0) + delta + 360) % 360;
+      if (g) GIROS.set(llave, g); else GIROS.delete(llave);
+      const yo = ++turno;
+      aviso.textContent = 'Girando…';
+      urlGirada(a, g).then(function (url) { if (yo !== turno) return; aviso.textContent = ''; aplicar(url, g); })
+        .catch(function (e) { if (yo !== turno) return; aviso.textContent = ''; tostada(e.message, { error: true }); });
+    };
+    const boton = function (texto, titulo, delta) {
+      return h('button', { type: 'button', class: 'btn chico girar', title: titulo, 'aria-label': titulo,
+        onclick: function (ev) { ev.stopPropagation(); girar(delta); } }, texto);
+    };
+    return h('span', { class: 'giro-btns' }, boton('⟲', 'Girar a la izquierda', -90), boton('⟳', 'Girar a la derecha', 90), aviso);
+  }
+  /** Imagen a pantalla completa. Con "giro", muestra también los botones para girarla. */
+  function visor(url, giro) {
     const img = h('img', { src: url, class: 'ajustar', alt: 'Imagen ampliada' });
-    const v = h('div', { class: 'visor' }, h('button', { class: 'btn cerrar' }, '✕ Cerrar'), img);
+    const cerrarBtn = h('button', { type: 'button', class: 'btn cerrar' }, '✕ Cerrar');
+    const barra = h('div', { class: 'visor-barra', onclick: function (ev) { if (ev.target !== cerrarBtn) ev.stopPropagation(); } },
+      giro ? botonesGiro(giro.llave, giro.a, function (u, g) { img.src = u; giro.alGirar(u, g); }) : null, cerrarBtn);
+    const v = h('div', { class: 'visor' }, barra, img);
     const cerrar = function () { v.remove(); document.removeEventListener('keydown', tecla, true); };
     const tecla = function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); cerrar(); } };
     img.addEventListener('click', function (ev) { ev.stopPropagation(); img.classList.toggle('ajustar'); });
@@ -536,16 +621,30 @@
       obtenerArchivo(f, cual, o.n).then(function (a) {
         lienzo.textContent = '';
         acciones.textContent = '';
-        acciones.appendChild(h('a', { class: 'btn chico', href: a.url, target: '_blank', rel: 'noopener' }, 'Abrir en otra pestaña'));
-        acciones.appendChild(h('a', { class: 'btn chico', href: a.url, download: a.nombre || (titulo + (a.tipo === 'application/pdf' ? '.pdf' : '')) }, 'Descargar'));
-        if (a.tipo === 'application/pdf') {
-          if (navigator.pdfViewerEnabled) lienzo.appendChild(h('iframe', { src: a.url, title: titulo }));
-          else lienzo.appendChild(h('div', { class: 'msg' }, 'Documento PDF. ', h('a', { class: 'btn chico', href: a.url, target: '_blank', rel: 'noopener', style: 'margin-top:8px' }, 'Abrir el PDF')));
-        } else if (/^image\//.test(a.tipo)) {
-          lienzo.appendChild(h('img', { src: a.url, alt: titulo, title: 'Toque para ampliar', onclick: function () { visor(a.url); } }));
+        const pdf = a.tipo === 'application/pdf', imagen = /^image\//.test(a.tipo);
+        const llave = f.f + '|' + f.id + '|' + cual + '|' + (o.n || 0);
+        const giro = seGira(f) && (pdf || imagen);
+        const enlaces = [h('a', { class: 'btn chico', href: a.url, target: '_blank', rel: 'noopener' }, 'Abrir en otra pestaña'),
+          h('a', { class: 'btn chico', href: a.url, download: a.nombre || (titulo + (pdf ? '.pdf' : '')) }, 'Descargar')];
+        let actual = a.url, cuerpo = null;
+        // Muestra la versión girada; "Abrir" y "Descargar" también la usan.
+        const mostrar = function (url) { actual = url; enlaces.forEach(function (x) { x.href = url; }); if (cuerpo) cuerpo.src = url; };
+        if (pdf) {
+          if (navigator.pdfViewerEnabled) lienzo.appendChild(cuerpo = h('iframe', { src: a.url, title: titulo }));
+          else {
+            const abrirPdf = h('a', { class: 'btn chico', href: a.url, target: '_blank', rel: 'noopener', style: 'margin-top:8px' }, 'Abrir el PDF');
+            enlaces.push(abrirPdf);
+            lienzo.appendChild(h('div', { class: 'msg' }, 'Documento PDF. ', abrirPdf));
+          }
+        } else if (imagen) {
+          lienzo.appendChild(cuerpo = h('img', { src: a.url, alt: titulo, title: 'Toque para ampliar',
+            onclick: function () { visor(actual, giro ? { llave: llave, a: a, alGirar: mostrar } : null); } }));
         } else {
           lienzo.appendChild(h('div', { class: 'msg' }, 'Archivo ' + (a.nombre || '') + '. Use "Abrir en otra pestaña" o "Descargar".'));
         }
+        if (giro) acciones.appendChild(botonesGiro(llave, a, mostrar));
+        agregar(acciones, enlaces.slice(0, 2));
+        if (giro && GIROS.get(llave)) urlGirada(a, GIROS.get(llave)).then(mostrar).catch(function () { GIROS.delete(llave); });
       }).catch(function (e) {
         lienzo.textContent = '';
         lienzo.appendChild(h('div', { class: 'msg' }, 'No se pudo cargar: ' + e.message, h('br'), h('button', { class: 'btn chico', style: 'margin-top:10px', onclick: cargar }, 'Reintentar')));
@@ -649,7 +748,11 @@
           return h('button', { class: 'btn chico', onclick: async function (ev) {
             try {
               const a = await conBoton(ev.currentTarget, function () { return obtenerArchivo(ref, 'otros', i); });
-              if (/^image\//.test(a.tipo)) visor(a.url); else window.open(a.url, '_blank', 'noopener');
+              const llave = ref.f + '|' + ref.id + '|otros|' + i;
+              if (/^image\//.test(a.tipo)) {
+                visor(seGira(ref) ? await urlGirada(a, GIROS.get(llave) || 0).catch(function () { return a.url; }) : a.url,
+                  seGira(ref) ? { llave: llave, a: a, alGirar: function () { /* solo en pantalla completa */ } } : null);
+              } else window.open(a.url, '_blank', 'noopener');
             } catch (e) { tostada(e.message, { error: true }); }
           } }, 'Archivo ' + (i + 1));
         })));
@@ -690,9 +793,9 @@
         dato('Estudio', d.estudio, true), dato('Fecha del estudio', fechaCorta(d.fecha_estudio)), dato('Cita', cita), dato('Médico de la cita', d.cita_medico),
         dato('Realizado por', d.realizado_por), dato('Marcado como realizado', fechaHora(d.fecha_cierre)), dato('Marcado por', d.marcado_por),
         dato('Registrado por', d.registrado_por), dato('Solicitud recibida', fechaHora(d.fecha_hora)), dato('Equipo Holter', d.holter_equipo),
-        dato('Solicitud vinculada', enlaceVinculada(f, d.vinculada)), dato('Origen', d.origen === 'HISTÓRICO' ? 'Hoja anterior' : d.origen))),
+        dato('Solicitud vinculada', enlaceVinculada(f, d.vinculada)), dato('Origen', d.origen === 'HISTÓRICO' ? 'Hoja anterior' : d.origen === 'MANUAL' ? 'Ingreso manual (sobrecupo)' : d.origen))),
       seccion('Información clínica', [texto('Diagnósticos', d.diagnostico), texto('Motivo del estudio', d.motivo), texto('Datos clínicos', d.datos_clinicos),
-        texto('Hallazgos', d.hallazgos), texto('Observaciones', d.observaciones), texto('Otros datos (hoja anterior)', d.notas)]),
+        texto('Hallazgos', d.hallazgos), texto('Observaciones', d.observaciones), texto(d.origen === 'MANUAL' ? 'Ingreso manual' : 'Otros datos (hoja anterior)', d.notas)]),
       tiene.ekg || tiene.rx ? h('section', { class: 'todo archivos' },
         tiene.ekg ? panelArchivo(ref, 'ekg', 'Electrocardiograma') : null, tiene.rx ? panelArchivo(ref, 'rx', 'Rayos X de tórax') : null) : null,
       tiene.laboratorio ? h('section', { class: 'todo archivos' }, panelArchivo(ref, 'laboratorio', 'Exámenes de laboratorio'),
