@@ -49,7 +49,8 @@
   const S = {
     token: '', usuario: null, medicos: [], motivos: [], config: null, hoy: '', filas: new Map(), repetidas: new Set(),
     desde: '', sincronizado: '', cargando: false, errorCarga: '', ui: {}, archivos: new Map(), cupos: null, stats: null, usuarios: null,
-    panel: null, detalleAbierto: null, plantillas: [], estudiosConReporte: [], estadoReportes: null, holterDesde: ''
+    panel: null, detalleAbierto: null, plantillas: [], estudiosConReporte: [], estadoReportes: null, holterDesde: '',
+    manual: null   // lo que se lleva escrito en la solicitud manual (se conserva si la pantalla se vuelve a dibujar)
   };
 
   /* ============================== utilidades ============================== */
@@ -489,6 +490,7 @@
     else if (r[0] === 'agenda') { titulo = 'Agenda'; vistaAgenda(main, /^\d{4}-\d{2}-\d{2}$/.test(r[1] || '') ? r[1] : S.hoy); }
     else if (r[0] === 'pendientes') { titulo = 'Solicitudes pendientes'; vistaPendientes(main); }
     else if (r[0] === 'censo') { titulo = 'Censo'; sub = 'Todas las solicitudes'; vistaCenso(main); }
+    else if (r[0] === 'manual') { titulo = 'Solicitud manual'; sub = 'Emergencias aceptadas en sobrecupo'; vistaManual(main); }
     else if (r[0] === 'holter') { titulo = 'Holter'; sub = 'Estudio, reporte y notificación'; vistaHolter(main); }
     else if (r[0] === 'estadisticas') { titulo = 'Estadísticas'; sub = ''; vistaEstadisticas(main); }
     else if (r[0] === 'cupos') { titulo = 'Control de cupos'; vistaCupos(main); }
@@ -537,7 +539,10 @@
           atendidas + ' marcadas · ' + (deHoy.length - atendidas) + ' por marcar'),
         tarjeta('#/pendientes', '', 'Solicitudes pendientes', pend.length, 'sin completar', plural(urg, 'urgencia', 'urgencias') + ' · ' + sinCita.length + ' sin cita'),
         tarjeta('#/holter', '', 'Holter', holterAbiertos, 'en seguimiento',
-          hg.estudio.length + ' sin estudio · ' + hg.reporte.length + ' sin reporte · ' + hg.notificar.length + ' por notificar')),
+          hg.estudio.length + ' sin estudio · ' + hg.reporte.length + ' sin reporte · ' + hg.notificar.length + ' por notificar'),
+        tarjeta('#/manual', 'manual', 'Solicitud manual', null, '', S.config && S.config.formulario && !S.config.formulario.activo
+          ? 'El formulario está cerrado: ingrese aquí las emergencias que se aceptan en sobrecupo.'
+          : 'Para emergencias en sobrecupo: escriba usted la solicitud.')),
       h('h3', { class: 'seccion-t' }, 'Gestión'),
       h('div', { class: 'modulos' },
         tarjeta('#/censo', 'util', 'Censo', null, '', 'Todas las solicitudes, con filtros y descarga'),
@@ -676,6 +681,7 @@
     paciente: { t: 'Paciente', orden: 'nombre', clase: 'c-pac pac', celda: function (f) {
       return [h('b', null, f.nombre), h('span', { class: 'tenue' }, 'Exp. ' + (f.expediente || 's/d') + ' · ' + f.id),
         S.repetidas.has(f.id) ? h('span', { class: 'chip rep', style: 'margin-left:6px', title: 'Mismo paciente, hospital y estudio solicitados con menos de 15 días de diferencia' }, 'Posible repetida') : null,
+        f.origen === ORIGEN_MANUAL ? h('span', { class: 'chip manual', style: 'margin-left:6px', title: f.notas || 'Ingresada a mano en la app' }, 'Manual') : null,
         chipVinculada(f)];
     } },
     edad: { t: 'Edad · sexo', orden: 'edad', clase: 'nowrap', e: 'Edad', celda: function (f) { return edadCorta(f) + (f.sexo ? ' · ' + f.sexo.charAt(0) : ''); } },
@@ -1155,12 +1161,81 @@
     const blob = new Blob([bytes], { type: d.tipo });
     const a = { url: URL.createObjectURL(blob), blob: blob, tipo: d.tipo, nombre: d.nombre };
     S.archivos.set(llave, a);
-    if (S.archivos.size > 24) { const vieja = S.archivos.keys().next().value; URL.revokeObjectURL(S.archivos.get(vieja).url); S.archivos.delete(vieja); }
+    if (S.archivos.size > 24) { const vieja = S.archivos.keys().next().value; soltarArchivo(S.archivos.get(vieja)); S.archivos.delete(vieja); }
     return a;
   }
-  function visor(url) {
+  /* ---------- girar imágenes y PDF (los EKG que llegan de lado) ---------- */
+  // El giro solo cambia cómo se ve en la app: el archivo guardado en Drive no se modifica.
+  // Se recuerda mientras la página siga abierta, también al volver a abrir la misma solicitud.
+  const GIROS = new Map();
+  const MAX_PIXELES = 16000000;   // límite de los teléfonos para dibujar una imagen
+  function soltarArchivo(a) {
+    URL.revokeObjectURL(a.url);
+    Object.keys(a.girados || {}).forEach(function (g) { a.girados[g].then(function (u) { URL.revokeObjectURL(u); }, function () { /* nada */ }); });
+  }
+  function urlGirada(a, grados) {
+    if (!grados) return Promise.resolve(a.url);
+    a.girados = a.girados || {};
+    if (!a.girados[grados]) {
+      a.girados[grados] = (a.tipo === 'application/pdf' ? pdfGirado(a, grados) : imagenGirada(a, grados))
+        .catch(function (e) { delete a.girados[grados]; throw e; });
+    }
+    return a.girados[grados];
+  }
+  function imagenGirada(a, grados) {
+    return new Promise(function (ok, mal) {
+      const img = new Image();
+      img.onload = function () {
+        const w = img.naturalWidth, alto = img.naturalHeight;
+        const esc = Math.min(1, Math.sqrt(MAX_PIXELES / (w * alto)));
+        const ew = Math.round(w * esc), eh = Math.round(alto * esc);
+        const lado = grados % 180 !== 0;
+        const lienzo = document.createElement('canvas');
+        lienzo.width = lado ? eh : ew;
+        lienzo.height = lado ? ew : eh;
+        const ctx = lienzo.getContext('2d');
+        ctx.translate(lienzo.width / 2, lienzo.height / 2);
+        ctx.rotate(grados * Math.PI / 180);
+        ctx.drawImage(img, -ew / 2, -eh / 2, ew, eh);
+        lienzo.toBlob(function (b) { if (b) ok(URL.createObjectURL(b)); else mal(new Error('No se pudo girar la imagen.')); },
+          a.tipo === 'image/png' ? 'image/png' : 'image/jpeg', 0.92);
+      };
+      img.onerror = function () { mal(new Error('No se pudo girar la imagen.')); };
+      img.src = a.url;
+    });
+  }
+  async function pdfGirado(a, grados) {
+    const L = await cargarPdfLib();
+    let doc;
+    try { doc = await L.PDFDocument.load(await bytesDe(a.blob), { ignoreEncryption: true }); } catch (e) { throw new Error('No se pudo girar este PDF: puede estar dañado o protegido.'); }
+    doc.getPages().forEach(function (p) { p.setRotation(L.degrees((p.getRotation().angle + grados) % 360)); });
+    return URL.createObjectURL(new Blob([await doc.save()], { type: 'application/pdf' }));
+  }
+  /** Botones ⟲ ⟳. Cada giro llama a aplicar(url, grados) con la versión girada del archivo. */
+  function botonesGiro(llave, a, aplicar) {
+    const aviso = h('span', { class: 'giro-aviso', 'aria-live': 'polite' });
+    let turno = 0;
+    const girar = function (delta) {
+      const g = ((GIROS.get(llave) || 0) + delta + 360) % 360;
+      if (g) GIROS.set(llave, g); else GIROS.delete(llave);
+      const yo = ++turno;
+      aviso.textContent = 'Girando…';
+      urlGirada(a, g).then(function (url) { if (yo !== turno) return; aviso.textContent = ''; aplicar(url, g); })
+        .catch(function (e) { if (yo !== turno) return; aviso.textContent = ''; tostada(e.message, { error: true }); });
+    };
+    const boton = function (texto, titulo, delta) {
+      return h('button', { type: 'button', class: 'btn chico girar', title: titulo, 'aria-label': titulo,
+        onclick: function (ev) { ev.stopPropagation(); girar(delta); } }, texto);
+    };
+    return h('span', { class: 'giro-btns' }, boton('⟲', 'Girar a la izquierda', -90), boton('⟳', 'Girar a la derecha', 90), aviso);
+  }
+  /** Imagen a pantalla completa. Con "giro", muestra también los botones para girarla. */
+  function visor(url, giro) {
     const img = h('img', { src: url, class: 'ajustar', alt: 'Imagen ampliada' });
-    const v = h('div', { class: 'visor' }, h('button', { class: 'btn cerrar' }, '✕ Cerrar'), img);
+    const cerrarBtn = h('button', { type: 'button', class: 'btn cerrar' }, '✕ Cerrar');
+    const barra = h('div', { class: 'visor-barra', onclick: function (ev) { if (ev.target !== cerrarBtn) ev.stopPropagation(); } },
+      giro ? botonesGiro(giro.llave, giro.a, function (u, g) { img.src = u; giro.alGirar(u, g); }) : null, cerrarBtn);
+    const v = h('div', { class: 'visor' }, barra, img);
     const cerrar = function () { v.remove(); document.removeEventListener('keydown', tecla, true); };
     const tecla = function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); cerrar(); } };
     img.addEventListener('click', function (ev) { ev.stopPropagation(); img.classList.toggle('ajustar'); v.style.cursor = img.classList.contains('ajustar') ? 'zoom-out' : 'zoom-in'; });
@@ -1171,7 +1246,7 @@
   /** Muestra un archivo de la solicitud. Con "diferido", lo pide al servidor solo cuando el panel llega a la pantalla. */
   function panelArchivo(f, cual, titulo, n, diferido) {
     const lienzo = h('div', { class: 'lienzo' });
-    const acciones = h('span');
+    const acciones = h('span', { class: 'acc' });
     if (!f[cual]) {
       lienzo.textContent = 'No se cargó este archivo.';
     } else if (diferido && 'IntersectionObserver' in window) {
@@ -1192,13 +1267,21 @@
     lienzo.appendChild(h('div', null, h('div', { class: 'giro' }), h('div', { style: 'margin-top:8px' }, 'Cargando…')));
     obtenerArchivo(f.id, cual, n).then(function (a) {
       lienzo.textContent = '';
-      acciones.appendChild(h('a', { class: 'btn chico', href: a.url, target: '_blank', rel: 'noopener' }, 'Abrir en otra pestaña'));
+      acciones.textContent = '';
+      const llave = f.id + '|' + cual + '|' + (n || 0);
+      const abrir = h('a', { class: 'btn chico', href: a.url, target: '_blank', rel: 'noopener' }, 'Abrir en otra pestaña');
+      let actual = a.url, cuerpo = null;
+      // Muestra la versión girada y hace que "Abrir en otra pestaña" la abra igual.
+      const mostrar = function (url) { actual = url; abrir.href = url; if (cuerpo) cuerpo.src = url; };
       if (a.tipo === 'application/pdf') {
-        if (navigator.pdfViewerEnabled) lienzo.appendChild(h('iframe', { src: a.url, title: titulo }));
+        if (navigator.pdfViewerEnabled) cuerpo = h('iframe', { src: a.url, title: titulo });
         else lienzo.textContent = 'Documento PDF. Use "Abrir en otra pestaña" para verlo.';
       } else {
-        lienzo.appendChild(h('img', { src: a.url, alt: titulo, title: 'Clic para ampliar', onclick: function () { visor(a.url); } }));
+        cuerpo = h('img', { src: a.url, alt: titulo, title: 'Clic para ampliar', onclick: function () { visor(actual, { llave: llave, a: a, alGirar: mostrar }); } });
       }
+      if (cuerpo) lienzo.appendChild(cuerpo);
+      agregar(acciones, [botonesGiro(llave, a, mostrar), abrir]);
+      if (GIROS.get(llave)) urlGirada(a, GIROS.get(llave)).then(mostrar).catch(function () { GIROS.delete(llave); });
     }).catch(function (e) { lienzo.textContent = 'No se pudo cargar: ' + e.message; });
   }
 
@@ -1342,7 +1425,9 @@
         return h('button', { class: 'btn chico', onclick: async function (ev) {
           try {
             const a = await conBoton(ev.currentTarget, function () { return obtenerArchivo(f.id, 'otros', i); });
-            if (/^image\//.test(a.tipo)) visor(a.url); else window.open(a.url, '_blank', 'noopener');
+            const llave = f.id + '|otros|' + i;
+            if (/^image\//.test(a.tipo)) visor(await urlGirada(a, GIROS.get(llave) || 0).catch(function () { return a.url; }), { llave: llave, a: a, alGirar: function () { /* solo en pantalla completa */ } });
+            else window.open(a.url, '_blank', 'noopener');
           } catch (e) { tostada(e.message, { error: true }); }
         } }, 'Archivo ' + (i + 1));
       })));
@@ -1876,6 +1961,7 @@
             h('div', { class: 'meta' }, chipPrioridad(f), h('span', null, f.estudio), h('span', null, '·'), h('span', null, 'Solicitud ' + f.id),
               h('span', null, '·'), h('span', null, fechaHora(f.fecha_hora)),
               f.origen === 'HISTÓRICO' ? h('span', { class: 'chip gris' }, 'Hoja anterior') : null,
+              f.origen === ORIGEN_MANUAL ? h('span', { class: 'chip manual', title: f.notas || '' }, 'Ingreso manual') : null,
               S.repetidas.has(f.id) ? h('span', { class: 'chip rep' }, 'Posible repetida') : null,
               enlaceVinculada(f, cerrar))),
           h('button', { class: 'btn chico x', onclick: cerrar, 'aria-label': 'Cerrar' }, '✕ Cerrar')),
@@ -1893,7 +1979,7 @@
             h('p', { class: 'texto-largo' }, h('b', null, 'Diagnósticos'), f.diagnostico || '—'),
             h('p', { class: 'texto-largo' }, h('b', null, 'Motivo por el cual solicita el estudio'), f.motivo || '—'),
             h('p', { class: 'texto-largo' }, h('b', null, 'Datos clínicos relevantes'), f.datos_clinicos || '—'),
-            f.notas ? h('p', { class: 'texto-largo' }, h('b', null, 'Otros datos (hoja anterior)'), f.notas) : null),
+            f.notas ? h('p', { class: 'texto-largo' }, h('b', null, f.origen === ORIGEN_MANUAL ? 'Ingreso manual' : 'Otros datos (hoja anterior)'), f.notas) : null),
           esRM ? archivosRM(f) : h('section', { class: 'todo archivos' }, panelArchivo(f, 'ekg', 'Electrocardiograma'), panelArchivo(f, 'rx', 'Rayos X de tórax')),
           // Trasplante renal (y su eco): exámenes de laboratorio y, si se enviaron, otros estudios pertinentes.
           f.laboratorio ? h('section', { class: 'todo archivos' }, panelArchivo(f, 'laboratorio', 'Exámenes de laboratorio'),
@@ -1911,6 +1997,150 @@
       } });
     if (op && op.ir === 'reporte') seccionReporte.scrollIntoView({ block: 'start' });
     if (op && op.ir === 'estudio' && seccionEstudio) seccionEstudio.scrollIntoView({ block: 'start' });
+  }
+
+  /* ============================== solicitud manual ============================== */
+  // Emergencias que se aceptan en sobrecupo cuando el formulario está cerrado (p. ej., en vacaciones).
+  // Queda como una solicitud más (folio M…), marcada "Ingreso manual"; después se le da cita como a cualquier otra.
+  const ORIGEN_MANUAL = 'MANUAL';
+  const ESTUDIOS_MANUAL = ESTUDIOS.filter(function (e) { return e !== TRASPLANTE; });
+  function nuevoEnvio() {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID().replace(/-/g, ''); } catch (e) { /* sin crypto */ }
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+  }
+  function manualVacio() {
+    return { estudio: '', prioridad: 'Urgencia', hospital: '', expediente: '', nombre: '', fecha_nacimiento: '', sexo: '', peso: '', talla: '', envio: nuevoEnvio() };
+  }
+  /** Edad cumplida a partir de DD/MM/AAAA, o null si la fecha no es válida o es futura. */
+  function edadDeNacimiento(s) {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(s || ''));
+    if (!m) return null;
+    const d = Number(m[1]), mes = Number(m[2]), a = Number(m[3]);
+    if (a < 1900 || mes < 1 || mes > 12 || d < 1 || d > new Date(Date.UTC(a, mes, 0)).getUTCDate()) return null;
+    const hoy = S.hoy || new Date().toISOString().slice(0, 10);
+    if (m[3] + '-' + m[2] + '-' + m[1] > hoy) return null;
+    const p = partes(hoy);
+    let edad = p[0] - a;
+    if (p[1] < mes || (p[1] === mes && p[2] < d)) edad--;
+    let meses = (p[0] - a) * 12 + (p[1] - mes);
+    if (p[2] < d) meses--;
+    return { anios: edad, meses: meses };
+  }
+  function textoEdadManual(e) { return !e ? '' : e.anios >= 2 ? e.anios + ' años' : e.meses >= 1 ? plural(e.meses, 'mes', 'meses') : 'menos de 1 mes'; }
+  /** Pone las diagonales solas: 05061980 → 05/06/1980. */
+  function formatoFecha(v) {
+    const d = String(v || '').replace(/\D/g, '').slice(0, 8);
+    return d.length > 4 ? d.slice(0, 2) + '/' + d.slice(2, 4) + '/' + d.slice(4) : d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d;
+  }
+  function erroresManual(m) {
+    const e = {};
+    const peso = m.peso.replace(',', '.'), talla = m.talla.replace(',', '.');
+    if (!m.estudio) e.estudio = 'Elija el estudio.';
+    if (!m.hospital) e.hospital = 'Elija el hospital.';
+    if (!m.expediente.trim()) e.expediente = 'Escriba el expediente.';
+    else if (m.expediente.trim().length > 30 || !/^[A-Za-z0-9][A-Za-z0-9 .\/-]*$/.test(m.expediente.trim())) e.expediente = 'Use solo números, letras, guion o diagonal (máximo 30).';
+    if (m.nombre.trim().length < 3) e.nombre = 'Escriba el nombre completo del paciente.';
+    const edad = edadDeNacimiento(m.fecha_nacimiento);
+    if (!m.fecha_nacimiento) e.fecha_nacimiento = 'Escriba la fecha de nacimiento.';
+    else if (!edad) e.fecha_nacimiento = 'Escriba una fecha real y no futura (DD/MM/AAAA).';
+    else if (edad.anios > 120) e.fecha_nacimiento = 'Revise el año: la edad sería mayor de 120 años.';
+    if (!m.sexo) e.sexo = 'Elija el sexo.';
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(peso) || Number(peso) < 0.3 || Number(peso) > 400) e.peso = 'Peso en kg (0.3 a 400).';
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(talla) || Number(talla) < 20 || Number(talla) > 250) e.talla = 'Talla en centímetros (20 a 250).';
+    return e;
+  }
+  /** Solicitudes del mismo paciente (hospital + expediente) y estudio, pendientes o de los últimos 15 días. */
+  function parecidasManual(m) {
+    const exp = norm(m.expediente).replace(/\s/g, '');
+    if (!exp || !m.hospital || !m.estudio) return [];
+    const desde = sumarDias(S.hoy, -14);
+    return filasArr().filter(function (f) {
+      return f.estudio === m.estudio && norm(f.hospital) === norm(m.hospital) && norm(f.expediente).replace(/\s/g, '') === exp &&
+        (f.estado === 'PENDIENTE' || f.fecha >= desde);
+    });
+  }
+  function vistaManual(main) {
+    if (!S.manual) S.manual = manualVacio();
+    const m = S.manual;
+    const err = {};
+    const errorDe = function (k) { return (err[k] = h('div', { class: 'error-campo', id: 'err-man-' + k, role: 'alert' })); };
+    const poner = function (k) { return function (ev) { m[k] = ev.target.value; if (err[k]) err[k].textContent = ''; }; };
+    const campo = function (k, etiqueta, control, clase, extra) {
+      control.id = 'man-' + k;
+      control.setAttribute('aria-describedby', 'err-man-' + k);
+      return h('div', { class: 'campo' + (clase ? ' ' + clase : '') }, h('label', { for: 'man-' + k }, etiqueta), control, extra || null, errorDe(k));
+    };
+    const lista = function (k, opciones, vacio) {
+      return selector([['', vacio]].concat(opciones.map(function (x) { return [x, x]; })), m[k], { onchange: poner(k) });
+    };
+    const texto = function (k, attrs) {
+      return h('input', Object.assign({ type: 'text', value: m[k], autocomplete: 'off', oninput: poner(k) }, attrs || {}));
+    };
+    const edad = h('div', { class: 'calculo', 'aria-live': 'polite' });
+    const mostrarEdad = function () { const e = edadDeNacimiento(m.fecha_nacimiento); edad.textContent = e && e.anios <= 120 ? 'Edad: ' + textoEdadManual(e) : ''; };
+    const nacimiento = texto('fecha_nacimiento', { inputmode: 'numeric', maxlength: 10, placeholder: 'DD/MM/AAAA',
+      oninput: function (ev) {
+        const v = formatoFecha(ev.target.value);
+        if (v !== ev.target.value) ev.target.value = v;
+        m.fecha_nacimiento = v;
+        err.fecha_nacimiento.textContent = '';
+        mostrarEdad();
+      } });
+    mostrarEdad();
+    const general = cajaError();
+    const guardar = h('button', { type: 'submit', class: 'btn primario' }, 'Guardar solicitud');
+    const enviar = async function (ev) {
+      ev.preventDefault();
+      general.textContent = '';
+      const e = erroresManual(m);
+      Object.keys(err).forEach(function (k) { err[k].textContent = e[k] || ''; });
+      const primero = Object.keys(e)[0];
+      if (primero) { const el = document.getElementById('man-' + primero); if (el) el.focus(); return; }
+      const parecidas = parecidasManual(m);
+      if (parecidas.length && !(await preguntar('¿Solicitud repetida?',
+        ['Este paciente ya tiene ' + (parecidas.length === 1 ? 'una solicitud' : parecidas.length + ' solicitudes') + ' de ' + m.estudio + ' de este hospital:',
+          h('ul', { style: 'margin:0 0 12px;padding-left:20px' }, parecidas.map(function (f) {
+            return h('li', null, f.id + ' · ' + fechaCorta(f.fecha) + ' · ' + (f.estado === 'PENDIENTE' ? (f.cita_fecha ? 'cita ' + fechaCorta(f.cita_fecha) : 'pendiente, sin cita') : f.estado.toLowerCase()));
+          })),
+          'Si es la misma, puede darle cita a esa en lugar de crear otra.'], 'Crear de todos modos', 'Volver', 'primario'))) return;
+      guardar.disabled = true;
+      guardar.textContent = 'Guardando…';
+      try {
+        const r = await api('solicitud.manual', { id_cliente: m.envio, datos: {
+          estudio: m.estudio, prioridad: m.prioridad, hospital: m.hospital, expediente: m.expediente, nombre: m.nombre,
+          fecha_nacimiento: m.fecha_nacimiento, sexo: m.sexo, peso: m.peso, talla: m.talla } });
+        const f = aplicarFila(r);
+        S.manual = null;
+        pintar();
+        tostada('Solicitud ' + f.id + ' guardada. Ahora puede darle cita.');
+        abrirDetalle(f);
+      } catch (e2) {
+        guardar.disabled = false;
+        guardar.textContent = 'Guardar solicitud';
+        mostrarError(general, e2);
+      }
+    };
+    agregar(main, [
+      S.config && S.config.formulario && !S.config.formulario.activo
+        ? h('div', { class: 'aviso info' }, h('b', null, 'El formulario está cerrado. '), 'Las solicitudes que escriba aquí sí entran, y se agendan aunque el día esté lleno (sobrecupo).') : null,
+      h('form', { class: 'panel form-manual', novalidate: true, onsubmit: enviar },
+        h('h3', null, 'Datos de la solicitud'),
+        h('p', { class: 'sub' }, 'Para la emergencia que se aceptó por teléfono o mensaje. Queda marcada como "Ingreso manual", con su nombre de usuario. ' +
+          'Después de guardarla se abre para que le asigne la cita.'),
+        h('div', { class: 'rejilla-manual' },
+          campo('estudio', 'Estudio', lista('estudio', ESTUDIOS_MANUAL, 'Elija el estudio…')),
+          campo('prioridad', 'Prioridad', selector(PRIORIDADES.map(function (x) { return [x, x]; }), m.prioridad, { onchange: poner('prioridad') })),
+          campo('hospital', 'Hospital que solicita', lista('hospital', HOSPITALES, 'Elija el hospital…'), 'ancho'),
+          campo('expediente', 'Número de expediente', texto('expediente', { maxlength: 30, autocapitalize: 'characters' })),
+          campo('nombre', 'Nombre del paciente', texto('nombre', { maxlength: 120, autocapitalize: 'words' }), 'doble'),
+          campo('fecha_nacimiento', 'Fecha de nacimiento', nacimiento, '', edad),
+          campo('sexo', 'Sexo', lista('sexo', ['Femenino', 'Masculino'], 'Elija…')),
+          campo('peso', 'Peso (kg)', texto('peso', { inputmode: 'decimal', maxlength: 6, placeholder: 'Ej. 68.5' })),
+          campo('talla', 'Talla (cm)', texto('talla', { inputmode: 'decimal', maxlength: 6, placeholder: 'Ej. 162' }))),
+        general,
+        h('div', { class: 'botones-manual' }, guardar,
+          h('button', { type: 'button', class: 'btn', onclick: function () { S.manual = null; pintar(); } }, 'Limpiar')))
+    ]);
   }
 
   /* ============================== censo general ============================== */
