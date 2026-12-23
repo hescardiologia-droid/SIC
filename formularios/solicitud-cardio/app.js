@@ -30,9 +30,11 @@
   // Preguntas que NO aparecen en el formulario de cada área (debe coincidir con la API de formularios).
   const CAMPOS_QUITADOS = {
     intensivos: ['fecha_nacimiento', 'historia', 'presion'],
-    intermedios: ['fecha_nacimiento', 'historia'], // presión arterial sí se pide (obligatoria)
+    intermedios: ['fecha_nacimiento', 'historia'], // presión arterial sí se pide (obligatoria); la fecha de nacimiento, solo con ecocardiograma
     emergencia: ['servicio']
   };
+  // Preguntas quitadas en un área que vuelven (y son obligatorias) con ciertos estudios. Debe coincidir con la API de formularios.
+  const SOLO_CON_ESTUDIO = { intermedios: { fecha_nacimiento: ['Ecocardiograma'] } };
   const NOMBRES_DIA = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 
   const CAMPOS = [
@@ -258,9 +260,27 @@
     return area.clave !== 'emergencia' || OBLIGATORIOS_EMERGENCIA.indexOf(k) >= 0;
   }
 
+  /** ¿Se muestra la pregunta con el estudio elegido? (Solo cambia en las de SOLO_CON_ESTUDIO.) */
+  function aplica(area, c) {
+    const lista = (SOLO_CON_ESTUDIO[area.clave] || {})[c.k];
+    return !lista || lista.indexOf(E.form.valores.estudio) >= 0;
+  }
+  /** Muestra u oculta las preguntas que dependen del estudio y numera de nuevo las visibles. */
+  function aplicarCondiciones(area, raiz) {
+    let n = 0;
+    CAMPOS.forEach(function (c) {
+      const caja = (raiz || document).querySelector('#campo-' + c.k);
+      if (!caja) return;
+      const ver = aplica(area, c);
+      caja.hidden = !ver;
+      if (ver) caja.querySelector('.num').textContent = (++n) + '.';
+    });
+  }
+
   function construirFormulario(area, a) {
     const F = E.form;
-    const quitados = CAMPOS_QUITADOS[area.clave] || [];
+    const cond = SOLO_CON_ESTUDIO[area.clave] || {};
+    const quitados = (CAMPOS_QUITADOS[area.clave] || []).filter(function (k) { return !cond[k]; });
     const campos = CAMPOS.filter(function (c) { return quitados.indexOf(c.k) < 0; });
     const rejilla = h('div', { class: 'rejilla' });
     const cajaError = h('div');
@@ -275,9 +295,10 @@
     campos.forEach(function (c, i) {
       rejilla.appendChild(construirCampo(c, i + 1, area));
     });
+    aplicarCondiciones(area, rejilla);
 
     const btn = h('button', { class: 'btn primario grande', type: 'submit' }, 'Enviar solicitud');
-    return h('form', { novalidate: true, autocomplete: 'off', onsubmit: function (ev) { ev.preventDefault(); enviar(area, campos, cajaError, btn); } },
+    return h('form', { novalidate: true, autocomplete: 'off', onsubmit: function (ev) { ev.preventDefault(); enviar(area, campos.filter(function (c) { return aplica(area, c); }), cajaError, btn); } },
       h('div', { class: 'tarjeta' },
         h('div', { class: 'encabezado-form' }, h('h2', null, area.nombre),
           h('span', { class: 'pastilla ' + (a.cupo_extra ? 'extra' : 'abierto') }, textoEstado(a))),
@@ -312,7 +333,7 @@
       control = h('div', { class: 'opciones ' + clase, role: 'radiogroup', 'aria-labelledby': 'etq-' + c.k },
         c.op.map(function (o, i) {
           return h('label', { class: 'opcion' + (c.k === 'prioridad' ? ' p' + (i + 1) : '') },
-            h('input', { type: 'radio', name: c.k, value: o, checked: F.valores[c.k] === o, onchange: function () { poner(o); } }), o);
+            h('input', { type: 'radio', name: c.k, value: o, checked: F.valores[c.k] === o, onchange: function () { poner(o); if (c.k === 'estudio') aplicarCondiciones(area); } }), o);
         }));
       agregar(caja, [h('div', { class: 'etq', id: 'etq-' + c.k }, etiqueta), control]);
     } else if (c.tipo === 'select') {

@@ -172,3 +172,6 @@ input:focus, select:focus, textarea:focus, button:focus-visible, .opcion:focus-w
 .ed-barra .btn:not(.primario) { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.25); color: #fff; }
 
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition: none !important; } }
+
+/* Preguntas que dependen del estudio elegido */
+.campo[hidden] { display: none !important; }
