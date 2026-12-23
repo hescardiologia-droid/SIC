@@ -13,6 +13,7 @@
 
   /* ---- Listas del formulario. Deben coincidir con backend/formulario-api/Code.gs ---- */
   const TRASPLANTE = 'Evaluación preoperatoria para trasplante renal';
+  const ECO = 'Ecocardiograma';   // pide la presión arterial (debe coincidir con la API)
   const ESTUDIOS = ['Ecocardiograma', 'Ecocardiograma transesofágico', 'Monitoreo Holter', 'Prueba de esfuerzo', 'Resonancia magnética cardiaca', TRASPLANTE];
   const RM = 'Resonancia magnética cardiaca'; // sin Rx de tórax; pide teléfono del paciente y los documentos de Radiología
   // La evaluación preoperatoria para trasplante renal solo se ofrece a este hospital (debe ser igual al de la lista HOSPITALES).
@@ -92,6 +93,7 @@
     { k: 'rm_examenes', t: 'Exámenes de creatinina y hemograma', tipo: 'archivo', si: RM, ayuda: 'Resultados recientes: una foto o un PDF con los dos exámenes.' },
     { k: 'peso', t: 'Peso del paciente', tipo: 'decimal', enteros: 3, decimales: 2, sufijo: 'kg' },
     { k: 'talla', t: 'Talla del paciente', tipo: 'decimal', enteros: 3, decimales: 2, sufijo: 'cm', ayuda: 'En centímetros, por ejemplo 158' },
+    { k: 'presion', t: 'Presión arterial del paciente', tipo: 'presion', si: ECO, ayuda: 'Sistólica / diastólica, en mmHg. Por ejemplo 120 / 80.' },
     // Con resonancia, el médico ocupa toda la fila para que los dos teléfonos queden juntos.
     { k: 'medico', t: 'Médico que solicita', tipo: 'texto', max: 120, anchoSi: RM },
     { k: 'contacto', t: 'Número de contacto', tipo: 'telefono', ayuda: 'A este número se notificará el día de la cita. Si no es de El Salvador, escríbalo con el código de país, por ejemplo +504…' },
@@ -405,6 +407,31 @@
         } });
       agregar(caja, [h('label', { for: id }, etiqueta),
         c.sufijo ? h('div', { class: 'con-sufijo' }, control, h('span', null, c.sufijo)) : control]);
+    } else if (c.tipo === 'presion') {
+      // Dos casillas: sistólica / diastólica. Pasa sola a la segunda al escribir 3 cifras, o con "/".
+      const previo = String(F.valores[c.k] || '').split('/');
+      const entradas = [];
+      const actualizar = function () {
+        const partes = entradas.map(function (x) { return x.value; });
+        poner(partes.some(Boolean) ? partes.join('/') : '');
+      };
+      ['Sistólica', 'Diastólica'].forEach(function (nombre, i) {
+        const inp = h('input', { type: 'text', inputmode: 'numeric', maxlength: 3, class: 'seg-3', placeholder: i ? 'Diast.' : 'Sist.',
+          'aria-label': 'Presión ' + nombre.toLowerCase() + ' (mmHg)', id: i === 0 ? id : null, value: previo[i] || '',
+          oninput: function (ev) {
+            const v = soloDigitos(ev.target, 3);
+            actualizar();
+            if (v.length === 3 && entradas[i + 1]) entradas[i + 1].focus();
+          },
+          onkeydown: function (ev) {
+            if ((ev.key === '/' || ev.key === '-' || ev.key === ' ' || ev.key === '.') && entradas[i + 1]) { ev.preventDefault(); if (ev.target.value) entradas[i + 1].focus(); }
+            if (ev.key === 'Backspace' && !ev.target.value && entradas[i - 1]) entradas[i - 1].focus();
+          } });
+        entradas.push(inp);
+      });
+      const grupo = h('div', { class: 'segmentos', role: 'group', 'aria-labelledby': 'etq-' + c.k },
+        entradas[0], h('span', { class: 'sep', 'aria-hidden': 'true' }, '/'), entradas[1], h('span', { class: 'sufijo-pa' }, 'mmHg'));
+      agregar(caja, [h('div', { class: 'etq', id: 'etq-' + c.k }, etiqueta), grupo]);
     } else if (c.tipo === 'fecha') {
       const largos = [2, 2, 4], ph = ['DD', 'MM', 'AAAA'], aria = ['Día de nacimiento', 'Mes de nacimiento', 'Año de nacimiento'];
       const previo = String(F.valores[c.k] || '').split('/');
@@ -817,6 +844,13 @@
         else if (e.anios > 120) err[c.k] = 'Revise el año de nacimiento.';
       }
       if (c.k === 'peso' && !(Number(valor) >= 0.3 && Number(valor) <= 400)) err[c.k] = 'Escriba el peso en kilogramos (0.3 a 400).';
+      if (c.k === 'presion') {
+        const m = /^(\d*)\/(\d*)$/.exec(valor) || [];
+        const sis = Number(m[1]), dia = Number(m[2]);
+        if (!m[1] || !m[2]) err[c.k] = 'Complete la sistólica y la diastólica.';
+        else if (m[1].length < 2 || m[2].length < 2 || !(sis >= 50 && sis <= 300) || !(dia >= 20 && dia <= 200)) err[c.k] = 'Revise los valores: sistólica de 50 a 300 y diastólica de 20 a 200 mmHg.';
+        else if (dia >= sis) err[c.k] = 'La diastólica debe ser menor que la sistólica.';
+      }
       if (c.k === 'talla') {
         if (Number(valor) > 0 && Number(valor) < 3) err[c.k] = 'Escriba la talla en centímetros: ' + valor + ' m = ' + Math.round(Number(valor) * 100) + ' cm.';
         else if (!(Number(valor) >= 20 && Number(valor) <= 250)) err[c.k] = 'Escriba la talla en centímetros (20 a 250).';

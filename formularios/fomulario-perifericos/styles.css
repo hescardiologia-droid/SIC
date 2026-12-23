@@ -210,3 +210,6 @@ input:focus, select:focus, textarea:focus, button:focus-visible, .opcion:focus-w
 .seccion-form p { margin: 0; color: var(--tinta-2); font-size: 14px; }
 .btn.descarga { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 8px; text-decoration: none; color: var(--marca); border-color: var(--marca); font-size: 14.5px; min-height: 42px; padding: 8px 14px; }
 .btn.descarga:hover { background: var(--marca-suave); }
+
+/* Presión arterial: sistólica / diastólica */
+.segmentos .sufijo-pa { color: var(--tinta-2); font-size: 14px; margin-left: 4px; }
