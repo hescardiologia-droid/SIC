@@ -1968,7 +1968,7 @@
         h('div', { class: 'modal-cuerpo' },
           h('section', { class: 'ficha' }, h('h3', null, 'Paciente'), h('dl', { class: 'datos' },
             dato('Expediente', f.expediente), dato('Fecha de nacimiento', f.fecha_nacimiento), dato('Edad', f.edad === '' ? '' : f.edad === '0' ? edadCorta(f).replace(' m', ' meses') : f.edad + ' años'),
-            dato('Sexo', f.sexo), dato('Peso', f.peso ? f.peso + ' kg' : ''), dato('Talla', f.talla ? f.talla + ' cm' : ''),
+            dato('Sexo', f.sexo), dato('Peso', f.peso ? f.peso + ' kg' : ''), dato('Talla', f.talla ? f.talla + ' cm' : ''), dato('Presión arterial', f.presion ? f.presion + ' mmHg' : ''),
             dato('IMC', imc), dato('Superficie corporal', sc),
             f.creatinina ? dato('Creatinina', f.creatinina + ' mg/dL') : null, f.hematocrito ? dato('Hematocrito', f.hematocrito + ' %') : null)),
           h('section', { class: 'ficha' }, h('h3', null, 'Procedencia'), h('dl', { class: 'datos' },
@@ -2207,7 +2207,7 @@
     if (!filas.length) { tostada('No hay filas para descargar.'); return; }
     if (!confirm('El archivo contendrá datos de ' + plural(filas.length, 'paciente', 'pacientes') + '. Guárdelo solo en un equipo institucional. ¿Descargar?')) return;
     const cols = [['id', 'Solicitud'], ['fecha_hora', 'Fecha y hora'], ['estudio', 'Estudio'], ['prioridad', 'Prioridad'], ['hospital', 'Hospital'], ['especialidad', 'Especialidad'],
-      ['nombre', 'Paciente'], ['expediente', 'Expediente'], ['fecha_nacimiento', 'Fecha de nacimiento'], ['edad', 'Edad'], ['sexo', 'Sexo'], ['peso', 'Peso (kg)'], ['talla', 'Talla (cm)'],
+      ['nombre', 'Paciente'], ['expediente', 'Expediente'], ['fecha_nacimiento', 'Fecha de nacimiento'], ['edad', 'Edad'], ['sexo', 'Sexo'], ['peso', 'Peso (kg)'], ['talla', 'Talla (cm)'], ['presion', 'Presión arterial (mmHg)'],
       ['diagnostico', 'Diagnósticos'], ['motivo', 'Motivo del estudio'], ['datos_clinicos', 'Datos clínicos relevantes'], ['medico', 'Médico solicitante'], ['contacto', 'Contacto'],
       ['telefono_paciente', 'Teléfono del paciente'],
       ['cita_fecha', 'Fecha de cita'], ['cita_hora', 'Hora de cita'], ['cita_medico', 'Médico de la cita'], ['sobrecupo', 'Sobrecupo'], ['notificado', 'Notificado'],
