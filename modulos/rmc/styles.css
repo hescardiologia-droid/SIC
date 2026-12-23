@@ -516,3 +516,5 @@ details.plegable-form[open] summary { margin-bottom: 12px; }
 .enviada h2 { margin: 0 0 8px; }
 @media (max-width: 760px) { .grupo-casillas .etq { flex-basis: 100%; } }
 .campo input[type=tel] { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #c8d0d8; border-radius: 8px; background: #fff; color: inherit; font: inherit; }
+.chip.base-amb { background: #e8f1e4; color: #2f5a1f; }
+.hecho-amb { display: grid; gap: 3px; justify-items: start; }

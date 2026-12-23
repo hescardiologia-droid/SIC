@@ -2,7 +2,7 @@
 // Uno solo para todo el repositorio. No guarda datos: solo los archivos de las propias apps.
 // Al publicar cambios, suba el número de versión.
 const PREFIJO = 'sic-';
-const CACHE = PREFIJO + 'v12';
+const CACHE = PREFIJO + 'v14';
 const ARCHIVOS = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'compartido/marco.js', 'compartido/marco.css'];
 

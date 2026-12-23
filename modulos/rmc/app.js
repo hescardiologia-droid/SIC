@@ -13,8 +13,9 @@
   const $capas = document.getElementById('capas');
   const NOMBRE_SERVICIO = CFG.NOMBRE_SERVICIO || 'Servicio de Cardiología';
 
-  const BASES = { perif: 'Hospitales periféricos', hosp: 'Hospitalización', ce: 'Consulta externa' };
-  const BASE_CORTA = { perif: 'Periféricos', hosp: 'Hospitalización', ce: 'Consulta externa' };
+  const BASES = { perif: 'Hospitales periféricos', hosp: 'Hospitalización', ce: 'Consulta externa', amb: 'Ambulatorio' };
+  const BASES_CITA = ['perif', 'hosp', 'ce'];   // las que se agendan aquí; las de Ambulatorio solo aparecen en el censo
+  const BASE_CORTA = { perif: 'Periféricos', hosp: 'Hospitalización', ce: 'Consulta externa', amb: 'Ambulatorio' };
   const NOMBRE_AREA = { hospitalizacion: 'Hospitalización', intensivos: 'Cuidados intensivos', intermedios: 'Cuidados intermedios', cardio_cxcv: 'Cardiología y cirugía cardiovascular',
     cirugia: 'Cirugía', hemato_onco: 'Hematología / Oncología', emergencia: 'Emergencia' };
   const PRIORIDADES = ['Emergencia', 'Urgencia', 'A demanda'];
@@ -248,9 +249,10 @@
     o.prioridad = String(o.prioridad || '').replace(/^I+\.\s*/, '');       // Hospitalizados las guarda como "II. Urgencia"
     o.pN = PRIORIDADES.indexOf(o.prioridad) + 1 || 9;
     o.edadN = o.edad === '' ? -1 : Number(o.edad);
-    o.origenTexto = o.base === 'perif' ? hospCorto(o.hospital) : o.base === 'hosp' ? o.servicio : 'Consulta externa';
-    o.origenDetalle = o.base === 'perif' ? o.especialidad : o.base === 'hosp' ? (NOMBRE_AREA[o.area] || o.area) + (o.cama ? ' · cama ' + o.cama : '') : o.medico;
-    o.busca = norm([o.nombre, o.expediente, o.origenTexto, o.origenDetalle, o.folio].join(' '));
+    o.origenTexto = o.base === 'perif' ? hospCorto(o.hospital) : o.base === 'hosp' ? o.servicio : o.base === 'amb' ? (o.hospital === 'Ambulatorio' ? '' : o.hospital) : 'Consulta externa';
+    o.fechaCenso = o.cita_fecha || o.fecha_estudio || '';
+    o.origenDetalle = o.base === 'perif' ? o.especialidad : o.base === 'hosp' ? (NOMBRE_AREA[o.area] || o.area) + (o.cama ? ' · cama ' + o.cama : '') : o.base === 'amb' ? '' : o.medico;
+    o.busca = norm([BASES[o.base], o.nombre, o.expediente, o.origenTexto, o.origenDetalle, o.folio].join(' '));
     return o;
   }
   function aplicarFila(r) { const o = preparar(r.solicitud); S.filas.set(o.id, o); return o; }
@@ -383,7 +385,7 @@
         h('b', null, plural(vencidas, 'cita pasada sin marcar', 'citas pasadas sin marcar') + '. '), 'Marque si se realizaron.') : null,
       h('div', { class: 'modulos cuatro' },
         tarjeta('#/pendientes', 'principal', 'Solicitudes pendientes', sinCita.length, 'por agendar',
-          Object.keys(BASES).map(function (b) { return cuenta(b) + ' ' + BASE_CORTA[b].toLowerCase(); }).join(' · ')),
+          BASES_CITA.map(function (b) { return cuenta(b) + ' ' + BASE_CORTA[b].toLowerCase(); }).join(' · ')),
         tarjeta('#/semana', '', 'Agenda de la semana', semana.length, 'esta semana', 'Del ' + fechaMedia(lunes) + ' al ' + fechaMedia(domingo)),
         tarjeta('#/censo', '', 'Censo', S.filas.size, S.filas.size === 1 ? 'resonancia' : 'resonancias', 'Solicitud, reporte y ecocardiogramas del paciente'),
         tarjeta('#/manual', '', 'Solicitud manual', enDoc, enDoc === 1 ? 'espera documentos' : 'esperan documentos', 'Formulario de consulta externa con sus tres documentos'))
@@ -394,7 +396,7 @@
   const ORDENES = {
     fecha: ['Fecha de solicitud', function (a, b) { return cmp(a.fecha_hora, b.fecha_hora); }],
     prioridad: ['Prioridad', function (a, b) { return a.pN - b.pN || cmp(a.fecha_hora, b.fecha_hora); }],
-    cita: ['Fecha de cita', function (a, b) { return cmp(a.cita_fecha || '9999', b.cita_fecha || '9999') || cmp(a.cita_hora, b.cita_hora) || cmp(a.fecha_hora, b.fecha_hora); }],
+    cita: ['Fecha de cita', function (a, b) { return cmp(a.fechaCenso || '9999', b.fechaCenso || '9999') || cmp(a.cita_hora, b.cita_hora) || cmp(a.fecha_hora, b.fecha_hora); }],
     nombre: ['Nombre', function (a, b) { return a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }); }],
     edad: ['Edad', function (a, b) { return a.edadN - b.edadN || cmp(a.fecha_hora, b.fecha_hora); }],
     origen: ['Procedencia', function (a, b) { return cmp(a.base, b.base) || a.origenTexto.localeCompare(b.origenTexto, 'es') || cmp(a.fecha_hora, b.fecha_hora); }]
@@ -503,8 +505,8 @@
       h('div', { class: 'campo', style: 'flex:0 0 auto' }, h('label', null, ' '),
         h('button', { class: 'btn', title: 'Invertir el orden', onclick: function () { u.dir = -u.dir; pintar(); } }, u.dir > 0 ? '↑ Ascendente' : '↓ Descendente')));
   }
-  function filtroOrigen(u, id) {
-    return filtroSelect(id, 'Procedencia', [['', 'Todas']].concat(Object.keys(BASES).map(function (b) { return [b, BASES[b]]; })), u.base, function (v) { u.base = v; });
+  function filtroOrigen(u, id, bases) {
+    return filtroSelect(id, 'Procedencia', [['', 'Todas']].concat(bases.map(function (b) { return [b, BASES[b]]; })), u.base, function (v) { u.base = v; });
   }
   function chipPrioridad(f) { return h('span', { class: 'chip ' + (/^(Urgencia|Emergencia)$/.test(f.prioridad) ? 'urg' : f.prioridad ? 'dem' : 'gris') }, f.prioridad || '—'); }
   function chipBase(f) { return h('span', { class: 'chip base-' + f.base }, BASE_CORTA[f.base]); }
@@ -527,17 +529,23 @@
         f.notificado ? h('span', { class: 'chip ok', title: 'Notificado: ' + f.notificado }, 'Notificado ✓') : h('span', { class: 'chip gris' }, 'Sin notificar'))];
   }
   function nuevoEstadoPanel(f) { return { id: f.id, modo: f.cita_fecha ? 'opciones' : 'asignar', fecha: '', hora: horaHabitual(''), medico: '' }; }
+  /** En Ambulatorio, un reporte vinculado desde su censo (o por revisar) se cambia allá. */
+  function reporteFijo(f) { return f.base === 'amb' && !!f.reporte_estado && f.reporte_estado !== 'CARGADO'; }
   function botonReporte(f) {
     if (f.reporte) return h('button', { type: 'button', class: 'btn chico btn-rep con no-imprimir', onclick: function (ev) { ev.stopPropagation(); abrirDetalle(S.filas.get(f.id) || f, { ir: 'reporte' }); } }, 'Ver reporte ✓');
-    if (f.estado === 'NO REALIZADO') return null;
+    if (f.estado === 'NO REALIZADO' || reporteFijo(f)) return null;
     return h('button', { type: 'button', class: 'btn chico btn-rep sin no-imprimir', title: 'Subir una foto o un PDF del reporte de la resonancia',
       onclick: function (ev) { ev.stopPropagation(); elegirArchivoReporte(f, ev.currentTarget); } }, '+ Subir reporte');
   }
 
   const COLS = {
     cita: { t: 'Cita', clase: 'c-cita', celda: celdaCita },
-    marcar: { t: 'Realizado por · reporte', clase: 'c-marcar', celda: function (f) { return h('div', { class: 'marcar-caja' }, selectorMarcado(f), botonReporte(f)); } },
-    solicitud: { t: 'Solicitud', orden: 'fecha', clase: 'nowrap', e: 'Solicitud', celda: function (f) { return [fechaHora(f.fecha_hora), f.estado === 'PENDIENTE' ? h('div', { class: 'tenue' }, textoEspera(f)) : null]; } },
+    marcar: { t: 'Realizado por · reporte', clase: 'c-marcar', celda: function (f) { return h('div', { class: 'marcar-caja' },
+      f.base === 'amb' ? h('div', { class: 'hecho-amb' }, chipEstado(f), f.realizado_por ? h('span', { class: 'tenue' }, f.realizado_por) : null) : selectorMarcado(f), botonReporte(f)); } },
+    solicitud: { t: 'Solicitud', orden: 'fecha', clase: 'nowrap', e: 'Solicitud', celda: function (f) {
+      if (f.base === 'amb') return h('span', { class: 'tenue' }, 'Sin solicitud');
+      return [fechaHora(f.fecha_hora), f.estado === 'PENDIENTE' ? h('div', { class: 'tenue' }, textoEspera(f)) : null];
+    } },
     hora: { t: 'Hora', clase: 'nowrap', e: 'Hora', celda: function (f) { return h('b', null, hora12(f.cita_hora)); } },
     prioridad: { t: 'Prioridad', orden: 'prioridad', celda: chipPrioridad },
     paciente: { t: 'Paciente', orden: 'nombre', clase: 'c-pac pac', celda: function (f) {
@@ -545,9 +553,10 @@
     } },
     edad: { t: 'Edad · sexo', orden: 'edad', clase: 'nowrap', e: 'Edad', celda: function (f) { return edadCorta(f) + (f.sexo ? ' · ' + f.sexo.charAt(0) : ''); } },
     origen: { t: 'Procedencia', orden: 'origen', clase: 'c-hosp', celda: function (f) {
-      return [chipBase(f), f.base === 'ce' ? null : h('div', null, f.origenTexto), h('span', { class: 'tenue' }, f.origenDetalle)];
+      return [chipBase(f), f.base === 'ce' || !f.origenTexto ? null : h('div', null, f.origenTexto), h('span', { class: 'tenue' }, f.origenDetalle)];
     } },
     citaTexto: { t: 'Cita', orden: 'cita', clase: 'nowrap', e: 'Cita', celda: function (f) {
+      if (f.base === 'amb') return [fechaCorta(f.fecha_estudio), h('div', { class: 'tenue' }, 'fecha del estudio')];
       if (!f.cita_fecha) return h('span', { class: 'tenue' }, 'Sin cita');
       return [textoCita(f), f.cita_medico ? h('div', { class: 'tenue' }, f.cita_medico) : null, f.motivo_no === NO_ACUDIRA ? h('div', { class: 'tenue' }, 'cancelada') : null];
     } },
@@ -851,7 +860,7 @@
     const pend = filasArr().filter(function (f) { return f.estado === 'PENDIENTE'; });
     // La fila que se está editando sigue visible aunque ya no corresponda a la pestaña (recién agendada), para notificar en seguida.
     const abierta = function (f) { return S.panel && S.panel.id === f.id; };
-    const grupos = { sin: pend.filter(function (f) { return !f.cita_fecha || abierta(f); }), con: pend.filter(function (f) { return f.cita_fecha || abierta(f); }), todas: filasArr() };
+    const grupos = { sin: pend.filter(function (f) { return !f.cita_fecha || abierta(f); }), con: pend.filter(function (f) { return f.cita_fecha || abierta(f); }), todas: filasArr().filter(function (f) { return f.base !== 'amb'; }) };
     const titulos = { sin: 'Por agendar', con: 'Agendadas', todas: 'Todas' };
     const cambiar = function (t) {
       u.tab = t; S.panel = null; u.limite = 150;
@@ -868,7 +877,7 @@
       h('div', { class: 'pestanas', role: 'tablist' }, Object.keys(titulos).map(function (t) {
         return h('button', { class: 'pestana', role: 'tab', 'aria-selected': String(u.tab === t), onclick: function () { cambiar(t); } }, titulos[t], h('span', { class: 'n' }, grupos[t].length));
       })),
-      controles(u, ordenes, [filtroOrigen(u, 'ci-base')]),
+      controles(u, ordenes, [filtroOrigen(u, 'ci-base', BASES_CITA)]),
       tabla(aplicar(base, u), u, { plegable: true, ordenes: ordenes, columnas: ['cita', 'solicitud', 'prioridad', 'paciente', 'edad', 'origen', 'eco'],
         vacio: u.tab === 'sin' ? 'No hay solicitudes por agendar.' : u.tab === 'con' ? 'No hay solicitudes agendadas en espera.' : 'Aún no hay solicitudes de resonancia.' })
     ]);
@@ -1233,6 +1242,13 @@
   }
   function pintarReporte(caja, f) {
     caja.textContent = '';
+    if (reporteFijo(f)) {
+      const v = f.reporte ? panelArchivo(f, 'reporte', 'Reporte de la resonancia') : null;
+      if (v) v.classList.add('reporte');
+      agregar(caja, v ? [f.reporte_info ? h('p', { class: 'tenue', style: 'margin:0 0 10px' }, f.reporte_info) : null, v]
+        : [h('p', { class: 'tenue', style: 'margin:0' }, (f.reporte_info ? f.reporte_info + ' ' : 'Sin reporte. ') + 'Este reporte se cambia en el módulo Ambulatorio.')]);
+      return;
+    }
     const subir = botonChico(f.reporte ? 'Reemplazar (subir foto o PDF)' : 'Subir foto o PDF', f.reporte ? '' : 'oscuro', function (b) { elegirArchivoReporte(f, b); });
     if (!f.reporte) {
       agregar(caja, [h('p', { class: 'tenue', style: 'margin:0 0 10px' }, 'Sin reporte.' + (f.reporte_info ? ' ' + f.reporte_info : '')), h('div', { class: 'acciones-rep' }, subir)]);
@@ -1324,7 +1340,35 @@
   function dato(et, valor) { return h('div', null, h('dt', null, et), h('dd', null, valor || '—')); }
   function refrescarDetalle(id) { if (S.detalleAbierto && S.detalleAbierto.id === id) S.detalleAbierto.fn(S.filas.get(id)); }
 
+  /** Ficha de una resonancia censada en Ambulatorio: aquí solo se le puede subir el reporte. */
+  function abrirDetalleAmb(f, op) {
+    const cajaReporte = h('div'), cajaEcos = h('div');
+    const seccionReporte = h('section', { class: 'ficha todo', id: 'seccion-reporte' }, h('h3', null, 'Reporte de la resonancia'), cajaReporte);
+    S.detalleAbierto = { id: f.id, fn: function (x) { if (x) f = x; pintarReporte(cajaReporte, f); }, ecos: function () { pintarEcos(cajaEcos, f); } };
+    pintarReporte(cajaReporte, f);
+    pintarEcos(cajaEcos, f);
+    const clinica = [['Diagnósticos previos', f.diagnostico], ['Hallazgos', f.hallazgos], ['Observaciones', f.notas], ['Comentario', f.comentario]].filter(function (x) { return x[1]; });
+    abrirModal(function (cerrar) {
+      return h('div', { class: 'modal' },
+        h('div', { class: 'modal-cab' },
+          h('div', { style: 'min-width:0' }, h('h2', null, f.nombre || 'Sin nombre'), h('div', { class: 'meta' }, chipBase(f), h('span', null, 'Registro ' + f.folio))),
+          h('button', { class: 'btn chico x', onclick: cerrar, 'aria-label': 'Cerrar' }, '✕ Cerrar')),
+        h('div', { class: 'modal-cuerpo' },
+          h('div', { class: 'aviso info todo', style: 'margin:0' }, 'Censada en Ambulatorio. Aquí puede subir su reporte; los demás datos se corrigen en ', h('a', { href: '../censo-ambulatorio/#/censo' }, 'el módulo Ambulatorio'), '.'),
+          h('section', { class: 'ficha' }, h('h3', null, 'Paciente'), h('dl', { class: 'datos' }, dato('Expediente', f.expediente), dato('Fecha de nacimiento', f.fecha_nacimiento),
+            dato('Edad', f.edad === '' ? '' : f.edad + ' años'), dato('Sexo', f.sexo), f.peso ? dato('Peso', f.peso + ' kg') : null, f.talla ? dato('Talla', f.talla + ' cm') : null,
+            f.presion ? dato('Presión arterial', f.presion + ' mmHg') : null)),
+          h('section', { class: 'ficha' }, h('h3', null, 'Estudio'), h('dl', { class: 'datos' }, dato('Fecha del estudio', f.fecha_estudio ? fechaLarga(f.fecha_estudio) : ''), dato('Estado', chipEstado(f)),
+            dato('Realizado por', f.realizado_por), dato('Proviene de', f.hospital))),
+          clinica.length ? h('section', { class: 'ficha todo' }, h('h3', null, 'Información clínica'), clinica.map(function (x) { return h('p', { class: 'texto-largo' }, h('b', null, x[0]), x[1]); })) : null,
+          h('section', { class: 'ficha todo', id: 'seccion-ecos' }, h('h3', null, 'Ecocardiogramas del paciente'), cajaEcos),
+          seccionReporte));
+    }, { alCerrar: function () { S.detalleAbierto = null; } });
+    if (op && op.ir === 'reporte') seccionReporte.scrollIntoView({ block: 'start' });
+  }
+
   function abrirDetalle(f0, op) {
+    if (f0.base === 'amb') { abrirDetalleAmb(f0, op); return; }
     let f = f0;
     const peso = Number(f.peso), talla = Number(f.talla);
     const seccionCita = h('div'), resultado = h('div'), cajaReporte = h('div'), cajaEcos = h('div');
@@ -1393,7 +1437,7 @@
     };
     agregar(main, [
       h('div', { class: 'cab' }, h('h2', null, 'Censo de resonancias'), h('button', { class: 'btn oscuro no-imprimir', onclick: function () { exportarCsv(visibles); } }, 'Descargar (CSV)')),
-      controles(u, ordenes, [fechaFiltro('f-desde', 'Solicitadas desde', 'desde'), fechaFiltro('f-hasta', 'Hasta', 'hasta'), filtroOrigen(u, 'f-base'),
+      controles(u, ordenes, [fechaFiltro('f-desde', 'Desde', 'desde'), fechaFiltro('f-hasta', 'Hasta', 'hasta'), filtroOrigen(u, 'f-base', Object.keys(BASES)),
         filtroSelect('f-estado', 'Estado', [['', 'Todos'], ['PENDIENTE', 'Pendiente'], ['REALIZADO', 'Realizado'], ['NO REALIZADO', 'No realizado']], u.estado, function (v) { u.estado = v; }),
         filtroSelect('f-reporte', 'Reporte', [['', 'Todos'], ['con', 'Con reporte'], ['sin', 'Sin reporte']], u.reporte, function (v) { u.reporte = v; }),
         filtroSelect('f-eco', 'Ecocardiograma', [['', 'Todos'], ['con', 'Con eco'], ['sin', 'Sin eco']], u.eco, function (v) { u.eco = v; })]),
@@ -1419,9 +1463,10 @@
     const cols = [['folio', 'Solicitud'], ['fecha_hora', 'Fecha y hora'], ['base', 'Procedencia'], ['origenTexto', 'Hospital o servicio'], ['origenDetalle', 'Especialidad o área'], ['prioridad', 'Prioridad'],
       ['nombre', 'Paciente'], ['expediente', 'Expediente'], ['fecha_nacimiento', 'Fecha de nacimiento'], ['edad', 'Edad'], ['sexo', 'Sexo'], ['peso', 'Peso (kg)'], ['talla', 'Talla (cm)'], ['creatinina', 'Creatinina (mg/dL)'],
       ['diagnostico', 'Diagnósticos'], ['motivo', 'Motivo del estudio'], ['datos_clinicos', 'Datos clínicos relevantes'], ['alertas', 'Alertas de seguridad'], ['medico', 'Médico solicitante'], ['contacto', 'Contacto'],
-      ['cita_fecha', 'Fecha de cita'], ['cita_hora', 'Hora de cita'], ['cita_medico', 'Médico de la cita'], ['sobrecupo', 'Sobrecupo'], ['notificado', 'Notificado'], ['estado', 'Estado'], ['realizado_por', 'Realizado por'],
+      ['cita_fecha', 'Fecha de cita'], ['cita_hora', 'Hora de cita'], ['cita_medico', 'Médico de la cita'], ['fecha_estudio', 'Fecha del estudio (Ambulatorio)'], ['sobrecupo', 'Sobrecupo'], ['notificado', 'Notificado'], ['estado', 'Estado'], ['realizado_por', 'Realizado por'],
       ['motivo_no', 'Motivo de no realización'], ['fecha_cierre', 'Fecha de cierre'], ['reporte', 'Con reporte'], ['ecos', 'Ecocardiogramas (fechas)'], ['comentario', 'Comentario']];
     const valor = function (f, k) {
+      if (k === 'fecha_hora' && f.base === 'amb') return '';
       if (k === 'base') return BASES[f.base];
       if (k === 'reporte') return f.reporte ? 'Sí' : 'No';
       if (k === 'ecos') { const e = ecosDe(f); return Array.from(new Set(e.reportes.concat(e.estudios).map(function (x) { return x.fecha; }))).sort().join(', '); }
