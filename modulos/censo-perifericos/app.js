@@ -18,6 +18,8 @@
   const TRASPLANTE = 'Evaluación preoperatoria para trasplante renal';
   const ESTUDIOS = ['Ecocardiograma', 'Ecocardiograma transesofágico', 'Monitoreo Holter', 'Prueba de esfuerzo', 'Resonancia magnética cardiaca', TRASPLANTE];
   const RM = 'Resonancia magnética cardiaca';
+  // La resonancia se agenda en su propio módulo (con sus propios cupos): aquí se ve su cita, pero no se asigna.
+  const ESTUDIOS_CITA = ESTUDIOS.filter(function (e) { return e !== RM; });
   const CORTO = { 'Ecocardiograma': 'Eco', 'Ecocardiograma transesofágico': 'ETE', 'Monitoreo Holter': 'Holter', 'Prueba de esfuerzo': 'P. esfuerzo',
     'Resonancia magnética cardiaca': 'RM', 'Evaluación preoperatoria para trasplante renal': 'Pretrasplante' };
   const HOLTER = 'Monitoreo Holter';
@@ -440,7 +442,7 @@
   }
   /** Resumen de un día: para un estudio o para todos. clase: libre | lleno | sin */
   function resumenDia(fecha, estudio) {
-    const lista = estudio ? [estudio] : ESTUDIOS;
+    const lista = estudio ? [estudio] : ESTUDIOS_CITA;
     let u = 0, c = 0, alguno = false;
     const det = lista.map(function (e) {
       const k = cuposDia(fecha, e), n = usados(fecha, e);
@@ -509,8 +511,8 @@
   function vistaInicio(main) {
     const todas = filasArr();
     const pend = todas.filter(function (f) { return f.estado === 'PENDIENTE'; });
-    const sinCita = pend.filter(function (f) { return !f.cita_fecha; });
-    const conCita = pend.filter(function (f) { return f.cita_fecha; });
+    const sinCita = pend.filter(function (f) { return !f.cita_fecha && f.estudio !== RM; });   // las resonancias se agendan en su módulo
+    const conCita = pend.filter(function (f) { return f.cita_fecha && f.estudio !== RM; });
     const deHoy = todas.filter(function (f) { return f.cita_fecha === S.hoy && f.motivo_no !== NO_ACUDIRA; });
     const atendidas = deHoy.filter(function (f) { return f.estado !== 'PENDIENTE'; }).length;
     const recibidasHoy = todas.filter(function (f) { return f.fecha === S.hoy; }).length;
@@ -772,6 +774,16 @@
    */
   function panelCita(f, st, alCambiar) {
     const caja = h('div', { class: 'panel-cita', onclick: function (ev) { ev.stopPropagation(); } });
+    if (f.estudio === RM) {
+      agregar(caja, [
+        f.cita_fecha ? h('h4', null, 'Cita: ' + fechaLarga(f.cita_fecha) + ' · ' + hora12(f.cita_hora), f.sobrecupo === 'SI' ? h('span', { class: 'chip alerta' }, 'Sobrecupo') : null)
+          : h('h4', null, f.estado === 'PENDIENTE' ? 'En revisión, sin cita' : 'No tuvo cita asignada'),
+        f.cita_medico ? h('div', { class: 'linea' }, f.cita_medico) : null,
+        f.cita_fecha ? h('div', { class: 'linea' }, f.notificado ? ['Notificado: ', h('b', null, f.notificado)] : 'Aún no se ha notificado al médico solicitante.') : null,
+        h('div', { class: 'linea' }, 'Las resonancias se agendan en SIC, en el módulo Resonancia Magnética Cardiaca.'),
+        MARCO ? h('div', { class: 'botones' }, h('a', { class: 'btn', href: '../rmc/#/pendientes' }, 'Abrir ese módulo')) : null]);
+      return caja;
+    }
     if (f.estado !== 'PENDIENTE') {
       agregar(caja, [h('div', { class: 'linea' }, 'La solicitud está cerrada (', chipEstado(f), '). Para agendarla de nuevo, primero devuélvala a pendientes.'),
         f.cita_fecha ? h('div', { class: 'linea' }, 'Última cita: ', h('b', null, fechaLarga(f.cita_fecha) + ' · ' + hora12(f.cita_hora))) : null]);
@@ -935,7 +947,7 @@
       pintar();
     };
     const filtros = h('div', { class: 'cal-filtros', role: 'group', 'aria-label': 'Estudio' },
-      [['', 'Todos']].concat(ESTUDIOS.map(function (e) { return [e, CORTO[e]]; })).map(function (x) {
+      [['', 'Todos']].concat(ESTUDIOS_CITA.map(function (e) { return [e, CORTO[e]]; })).map(function (x) {
         return h('button', { type: 'button', class: 'cal-filtro', 'aria-pressed': String(u.estudio === x[0]), title: x[0] || 'Todos los estudios',
           onclick: function () { u.estudio = x[0]; pintar(); } }, x[1]);
       }));
@@ -976,14 +988,15 @@
 
   function vistaCitas(main) {
     const u = ui('citas', { mes: S.hoy.slice(0, 7), estudio: '', dia: '', tab: 'sin', orden: 'prioridad', dir: 1, fEstudio: '', fHosp: '' });
-    const pend = filasArr().filter(function (f) { return f.estado === 'PENDIENTE'; });
+    const pend = filasArr().filter(function (f) { return f.estado === 'PENDIENTE' && f.estudio !== RM; });
+    const rmSinCita = filasArr().filter(function (f) { return f.estado === 'PENDIENTE' && f.estudio === RM && !f.cita_fecha; }).length;
     // La fila que se está editando sigue visible aunque ya no corresponda a la pestaña (p. ej. recién agendada),
     // para que se pueda notificar en seguida. Sale de la lista al cerrar su panel.
     const abierta = function (f) { return S.panel && S.panel.id === f.id; };
     const grupos = {
       sin: pend.filter(function (f) { return !f.cita_fecha || abierta(f); }),
       con: pend.filter(function (f) { return f.cita_fecha || abierta(f); }),
-      todas: filasArr()
+      todas: filasArr().filter(function (f) { return f.estudio !== RM; })
     };
     const titulos = { sin: 'Por agendar', con: 'Agendadas', todas: 'Todas' };
     const cambiar = function (t) {
@@ -1000,11 +1013,13 @@
       u.dia ? detalleDia(u) : null,
       h('div', { class: 'cab', style: 'margin-top:18px' }, h('h2', null, 'Solicitudes'),
         h('span', { class: 'estado-form' }, 'Toque la primera columna para asignar la cita, reprogramarla o avisar que el paciente no podrá acudir.')),
+      rmSinCita ? h('div', { class: 'aviso info' }, plural(rmSinCita, 'resonancia magnética sin cita', 'resonancias magnéticas sin cita') + '. Se agendan en el módulo Resonancia Magnética Cardiaca. ',
+        MARCO ? h('a', { href: '../rmc/#/pendientes' }, 'Abrir ese módulo') : null) : null,
       h('div', { class: 'pestanas', role: 'tablist' }, Object.keys(titulos).map(function (t) {
         return h('button', { class: 'pestana', role: 'tab', 'aria-selected': String(u.tab === t), onclick: function () { cambiar(t); } }, titulos[t], h('span', { class: 'n' }, grupos[t].length));
       })),
       controles(u, ordenes, [
-        filtroSelect('ci-estudio', 'Estudio', [['', 'Todos']].concat(ESTUDIOS.map(function (e) { return [e, e]; })), u.fEstudio, function (v) { u.fEstudio = v; }),
+        filtroSelect('ci-estudio', 'Estudio', [['', 'Todos']].concat(ESTUDIOS_CITA.map(function (e) { return [e, e]; })), u.fEstudio, function (v) { u.fEstudio = v; }),
         filtroSelect('ci-hosp', 'Hospital', opcionesHospital(grupos[u.tab]), u.fHosp, function (v) { u.fHosp = v; })]),
       tabla(aplicar(base, u), u, { plegable: true, ordenes: ordenes, columnas: ['cita', 'solicitud', 'prioridad', 'paciente', 'edad', 'hospital', 'estudio'],
         vacio: u.tab === 'sin' ? 'No hay solicitudes por agendar.' : u.tab === 'con' ? 'No hay solicitudes agendadas en espera.' : 'No hay solicitudes en el periodo cargado.' })
@@ -1045,7 +1060,9 @@
             title: x.estudio + ': ' + x.usados + ' citas de ' + x.cupos + ' cupos' + (x.cerrado ? ' · ' + (x.motivo || 'sin cupos') : ''),
             onclick: function () { u.estudio = x.estudio; pintar(); } },
           CORTO[x.estudio], h('span', { class: 'n' + (x.usados > x.cupos ? ' sobre' : '') }, x.usados + '/' + x.cupos));
-        })),
+        }),
+        usados(fecha, RM) || u.estudio === RM ? h('button', { class: 'pestana', role: 'tab', 'aria-selected': String(u.estudio === RM), title: 'Resonancias de hospitales periféricos agendadas para este día',
+          onclick: function () { u.estudio = RM; pintar(); } }, CORTO[RM], h('span', { class: 'n' }, usados(fecha, RM))) : null),
       u.estudio ? h('p', { class: 'solo-imprimir' }, 'Solo ' + u.estudio) : null,
       tabla(filas, { limite: 500, orden: 'hora', dir: 1 }, { ordenes: [], columnas: ['marcar', 'hora', 'prioridad', 'paciente', 'edad', 'hospital', 'estudio', 'medicoCita'],
         vacio: 'No hay citas ' + (u.estudio ? 'de ' + u.estudio + ' ' : '') + 'para este día.' }),
@@ -2237,16 +2254,16 @@
     const err = cajaError();
     const totales = {};
     const pintarTotal = function (d) {
-      if (totales[d]) totales[d].textContent = ESTUDIOS.reduce(function (s, e) { return s + Number(b.semana[d][e] || 0); }, 0);
+      if (totales[d]) totales[d].textContent = ESTUDIOS_CITA.reduce(function (s, e) { return s + Number(b.semana[d][e] || 0); }, 0);
     };
     const tablaSemana = h('table', { class: 'semana' },
-      h('thead', null, h('tr', null, h('th', null, 'Día'), ESTUDIOS.map(function (e) { return h('th', { title: e }, h('span', { class: 'largo' }, e), h('span', { class: 'corto' }, CORTO[e])); }), h('th', null, 'Total'))),
+      h('thead', null, h('tr', null, h('th', null, 'Día'), ESTUDIOS_CITA.map(function (e) { return h('th', { title: e }, h('span', { class: 'largo' }, e), h('span', { class: 'corto' }, CORTO[e])); }), h('th', null, 'Total'))),
       h('tbody', null, NOMBRES_DIA.map(function (nombre, i) {
         const d = i + 1;
         totales[d] = h('td', { class: 'tot' });
         const fila = h('tr', { class: d >= 6 ? 'finde' : '' }, h('td', null, h('span', { class: 'largo' }, nombre.charAt(0).toUpperCase() + nombre.slice(1)),
           h('span', { class: 'corto' }, nombre.charAt(0).toUpperCase() + nombre.slice(1, 3))),
-          ESTUDIOS.map(function (e) {
+          ESTUDIOS_CITA.map(function (e) {
             return h('td', null, admin ? h('input', { type: 'text', inputmode: 'numeric', maxlength: 2, value: String(b.semana[d][e]), 'aria-label': 'Cupos de ' + e + ' el ' + nombre, id: 'cs-' + d + '-' + ESTUDIOS.indexOf(e),
               oninput: function (ev) { ev.target.value = ev.target.value.replace(/\D/g, ''); b.semana[d][e] = ev.target.value === '' ? 0 : Number(ev.target.value); pintarTotal(d); } })
               : String(b.semana[d][e]));
@@ -2254,14 +2271,14 @@
         pintarTotal(d);
         return fila;
       })));
-    const horasHabituales = h('div', { class: 'fila-form', style: 'margin-top:14px' }, ESTUDIOS.map(function (e, i) {
+    const horasHabituales = h('div', { class: 'fila-form', style: 'margin-top:14px' }, ESTUDIOS_CITA.map(function (e, i) {
       return h('div', { class: 'campo', style: 'flex:1 1 140px' }, h('label', { for: 'ch-' + i }, 'Hora habitual · ' + CORTO[e]),
         admin ? h('input', { type: 'time', id: 'ch-' + i, value: b.horas[e], onchange: function (ev) { b.horas[e] = ev.target.value; } }) : h('div', null, hora12(b.horas[e])));
     }));
 
     const aplicarRespuesta = function (r, mensaje) { S.cupos = r; S.config = r.config; pintar(); if (mensaje) tostada(mensaje); };
     const fecha = h('input', { type: 'date', id: 'sc-fecha', min: S.hoy });
-    const estudio = selector([['TODOS', 'Todos los estudios']].concat(ESTUDIOS.map(function (e) { return [e, e]; })), 'TODOS', { id: 'sc-estudio' });
+    const estudio = selector([['TODOS', 'Todos los estudios']].concat(ESTUDIOS_CITA.map(function (e) { return [e, e]; })), 'TODOS', { id: 'sc-estudio' });
     const motivo = h('input', { type: 'text', id: 'sc-motivo', maxlength: 80, placeholder: 'Ej. asueto, congreso, equipo en mantenimiento' });
     const futuras = c.sin_cupo.filter(function (x) { return x.fecha >= S.hoy; });
     const guardar = async function (ev) {
@@ -2276,7 +2293,7 @@
       h('div', { class: 'cab' }, h('h2', null, 'Control de cupos')),
       !admin ? h('div', { class: 'aviso info' }, 'Solo un administrador puede cambiar esta configuración. Usted puede consultarla.') : null,
       h('section', { class: 'panel' }, h('h3', null, 'Cupos por día de la semana'),
-        h('p', { class: 'sub' }, 'Cuántas citas de cada estudio se pueden agendar cada día. 0 = ese día no se agenda ese estudio. La hora habitual es la que aparece al asignar una cita (se puede cambiar en cada una).'),
+        h('p', { class: 'sub' }, 'Cuántas citas de cada estudio se pueden agendar cada día. 0 = ese día no se agenda ese estudio. La hora habitual es la que aparece al asignar una cita (se puede cambiar en cada una). Los cupos de resonancia se manejan en el módulo Resonancia Magnética Cardiaca.'),
         h('div', { class: 'tabla-scroll' }, tablaSemana), horasHabituales),
       h('section', { class: 'panel' }, h('h3', null, 'Formulario de solicitud'),
         h('p', { class: 'sub' }, 'El formulario de los hospitales está abierto siempre, salvo que lo desactive aquí (por ejemplo, en vacaciones del servicio).'),

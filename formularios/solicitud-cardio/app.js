@@ -8,7 +8,7 @@
   const MAX_BYTES = 8 * 1024 * 1024;
 
   const ESTUDIOS = ['Ecocardiograma', 'Monitoreo Holter', 'Interconsulta', 'Evaluación preoperatoria',
-    'Prueba de esfuerzo', 'Ecocardiograma transesofágico', 'Resonancia magnética cardiaca'];
+    'Prueba de esfuerzo', 'Ecocardiograma transesofágico'];
   const PRIORIDADES = ['I. Emergencia', 'II. Urgencia', 'III. A demanda'];
   const SEXOS = ['Femenino', 'Masculino'];
 
@@ -24,6 +24,48 @@
     { clave: 'cirugia', nombre: 'Cirugía general', servicios: ['Cirugía Mujeres', 'Cirugía Hombres', 'Neurocirugía'] },
     { clave: 'emergencia', nombre: 'Emergencia', servicios: [] }
   ];
+
+  /* ---- Resonancia magnética cardiaca: módulo propio, sin cupos ni horario de ninguna área (debe coincidir con la API) ---- */
+  const RMC = { clave: 'resonancia', nombre: 'Resonancia Magnética Cardiaca', rmc: true, servicios: [] };
+  const MAX_TOTAL_RM = 30 * 1024 * 1024; // todos los archivos de una solicitud juntos
+  const HOJA_SEGURIDAD = 'documentos/hoja-seguridad-resonancia.pdf';
+  const ADVERTENCIA_RMC = 'El estudio solicitado debe ser previamente presentado y aceptado por el Staff de Cardiología; de lo contrario, el estudio será rechazado.';
+  const AVISO_RMC = 'Su solicitud será revisada por el servicio de Cardiología y se le notificará al número proporcionado si el estudio procede, así como la fecha para el mismo.';
+  // Todos los servicios de todas las áreas. "busca" agrega palabras con que se suelen buscar.
+  const OTRAS_PALABRAS = { intensivos: 'uci cuidados intensivos', intermedios: 'ucin cuidados intermedios', emergencia: 'emergencias urgencias', hospitalizacion: 'medicina interna' };
+  const SERVICIOS_RMC = AREAS.reduce(function (l, x) {
+    return l.concat((x.servicios.length ? x.servicios : [x.nombre]).map(function (s) { return { v: s, area: x.nombre, busca: s + ' ' + x.nombre + ' ' + (OTRAS_PALABRAS[x.clave] || '') }; }));
+  }, []);
+  // Las mismas preguntas y archivos del formulario de resonancia de hospitales periféricos; el servicio reemplaza a "estudio solicitado".
+  const CAMPOS_RMC = [
+    { k: 'servicio', t: 'Servicio que solicita', tipo: 'combo', ancho: true, ayuda: 'Escriba parte del nombre del servicio o del área, por ejemplo "Mujeres", "UCI" o "Neuro".' },
+    { k: 'prioridad', t: 'Prioridad', tipo: 'radio', op: ['Urgencia', 'A demanda'] },
+    { k: 'cama', t: '# de cama', tipo: 'texto', max: 20, opcional: true },
+    { k: 'expediente', t: 'Expediente', tipo: 'expediente', ayuda: 'Número y año, por ejemplo 1234 - 26' },
+    { k: 'fecha_nacimiento', t: 'Fecha de nacimiento', tipo: 'fecha', ayuda: 'Día / mes / año. La edad se calcula sola.' },
+    { k: 'nombre', t: 'Nombre del paciente', tipo: 'texto', max: 120, ancho: true },
+    { k: 'sexo', t: 'Sexo', tipo: 'radio', op: SEXOS, ancho: true },
+    { k: 'diagnostico', t: 'Diagnósticos', tipo: 'area', ancho: true },
+    { k: 'motivo', t: 'Motivo por el cual solicita el estudio', tipo: 'area', ancho: true },
+    { k: 'datos_clinicos', t: 'Datos clínicos relevantes', tipo: 'area', ancho: true },
+    { k: 'ekg', t: 'Electrocardiograma', tipo: 'archivo' },
+    { k: 'rm_eco', t: 'Reporte de ecocardiograma', tipo: 'archivo', opcional: true, ayuda: 'Opcional. Foto o PDF.' },
+    { k: 'rm_tac', t: 'Reporte de TAC u otro estudio pertinente', tipo: 'archivo', opcional: true, ayuda: 'Opcional. Foto o PDF.' },
+    { k: 'rm_examenes', t: 'Exámenes de creatinina y hemograma', tipo: 'archivo', ayuda: 'Resultados recientes: una foto o un PDF con los dos exámenes.' },
+    { k: 'peso', t: 'Peso del paciente', tipo: 'decimal', decimales: 2, sufijo: 'kg' },
+    { k: 'talla', t: 'Talla del paciente', tipo: 'decimal', decimales: 2, sufijo: 'cm', ayuda: 'En centímetros, por ejemplo 158' },
+    { k: 'medico', t: 'Médico que solicita', tipo: 'texto', max: 120, ancho: true },
+    { k: 'contacto', t: 'Número de contacto', tipo: 'telefono', internacional: true, ayuda: 'A este número se notificará si el estudio procede y el día de la cita.' },
+    { k: 'telefono_paciente', t: 'Número de teléfono del paciente', tipo: 'telefono', internacional: true, ayuda: 'Del paciente o de un familiar responsable.' },
+    { k: 'sec_radiologia', t: 'Requisitos para Radiología', tipo: 'seccion', ancho: true,
+      texto: 'Documentos que pide Radiología para la resonancia. Cargue una foto o un PDF de cada uno.' },
+    { k: 'rm_identificacion', t: 'Hoja de identificación', tipo: 'archivo' },
+    { k: 'rm_consentimiento', t: 'Consentimiento informado para administración de contraste', tipo: 'archivo' },
+    { k: 'rm_orden', t: 'Orden de resonancia', tipo: 'archivo' },
+    { k: 'rm_seguridad', t: 'Hoja de seguridad', tipo: 'archivo', descarga: 'Descargar la hoja en blanco (PDF)',
+      ayuda: 'Descargue la hoja, imprímala, llénela con el paciente y cargue una foto o PDF de la hoja llena.' }
+  ];
+  function camposDe(area) { return area.rmc ? CAMPOS_RMC : CAMPOS; }
 
   // En Emergencia solo estos campos son obligatorios (debe coincidir con la API).
   const OBLIGATORIOS_EMERGENCIA = ['nombre', 'expediente', 'edad', 'sexo'];
@@ -136,6 +178,7 @@
     if (!E.form || !E.form.sucio) pintar();
   }
   function estadoDe(clave) {
+    if (clave === RMC.clave) return E.estado && E.estado.resonancia ? { clave: clave, nombre: RMC.nombre, abierto: true, rmc: true } : null;
     return E.estado ? E.estado.areas.filter(function (a) { return a.clave === clave; })[0] : null;
   }
   // Por decisión del servicio, la app no muestra cupos disponibles ni hora de cierre: solo la hora de apertura.
@@ -181,7 +224,7 @@
   function pintar() {
     const ruta = location.hash.replace(/^#\/?/, '');
     const m = /^a\/([a-z_]+)$/.exec(ruta);
-    const area = m ? AREAS.filter(function (a) { return a.clave === m[1]; })[0] : null;
+    const area = m ? AREAS.concat([RMC]).filter(function (a) { return a.clave === m[1]; })[0] : null;
     $app.textContent = '';
     if (area) pintarFormulario(area); else pintarInicio();
   }
@@ -204,6 +247,13 @@
         h('span', { class: 'pastilla ' + (a.abierto ? (a.cupo_extra ? 'extra' : 'abierto') : 'cerrado') }, a.abierto ? 'Abierto' : 'Cerrado'),
         h('span', { class: 'flecha', 'aria-hidden': 'true' }, '›')));
     });
+    // Resonancia: junto a las áreas, con su propio formulario.
+    if (estadoDe(RMC.clave)) {
+      lista.appendChild(h('a', { class: 'modulo rmc', href: '#/a/' + RMC.clave, style: 'text-decoration:none;color:inherit' },
+        h('div', { class: 'cuerpo' }, h('div', { class: 'nombre' }, RMC.nombre), h('div', { class: 'detalle' }, 'Para todas las áreas · no ocupa cupos')),
+        h('span', { class: 'pastilla abierto' }, 'Abierto'),
+        h('span', { class: 'flecha', 'aria-hidden': 'true' }, '›')));
+    }
     $app.appendChild(barra('Cardiología', 'Solicitud de estudios'));
     $app.appendChild(h('main', { class: 'contenido' },
       h('section', { class: 'leyenda' },
@@ -228,6 +278,10 @@
     const main = h('main', { class: 'contenido' });
     $app.appendChild(main);
 
+    if (!a && area.rmc && E.estado) {
+      main.appendChild(h('div', { class: 'aviso alerta' }, 'Este formulario todavía no está disponible.'));
+      return;
+    }
     if (!a) {
       main.appendChild(E.errorEstado
         ? h('div', { class: 'aviso error', role: 'alert' }, h('strong', null, 'No se pudo consultar la disponibilidad'), E.errorEstado,
@@ -257,6 +311,7 @@
 
   /* ---------- formulario ---------- */
   function obligatorio(area, k) {
+    if (area.rmc) return !CAMPOS_RMC.some(function (c) { return c.k === k && c.opcional; });
     return area.clave !== 'emergencia' || OBLIGATORIOS_EMERGENCIA.indexOf(k) >= 0;
   }
 
@@ -268,12 +323,12 @@
   /** Muestra u oculta las preguntas que dependen del estudio y numera de nuevo las visibles. */
   function aplicarCondiciones(area, raiz) {
     let n = 0;
-    CAMPOS.forEach(function (c) {
+    camposDe(area).forEach(function (c) {
       const caja = (raiz || document).querySelector('#campo-' + c.k);
       if (!caja) return;
       const ver = aplica(area, c);
       caja.hidden = !ver;
-      if (ver) caja.querySelector('.num').textContent = (++n) + '.';
+      if (ver && c.tipo !== 'seccion') caja.querySelector('.num').textContent = (++n) + '.';
     });
   }
 
@@ -281,7 +336,7 @@
     const F = E.form;
     const cond = SOLO_CON_ESTUDIO[area.clave] || {};
     const quitados = (CAMPOS_QUITADOS[area.clave] || []).filter(function (k) { return !cond[k]; });
-    const campos = CAMPOS.filter(function (c) { return quitados.indexOf(c.k) < 0; });
+    const campos = camposDe(area).filter(function (c) { return quitados.indexOf(c.k) < 0; });
     const rejilla = h('div', { class: 'rejilla' });
     const cajaError = h('div');
 
@@ -301,10 +356,11 @@
     return h('form', { novalidate: true, autocomplete: 'off', onsubmit: function (ev) { ev.preventDefault(); enviar(area, campos.filter(function (c) { return aplica(area, c); }), cajaError, btn); } },
       h('div', { class: 'tarjeta' },
         h('div', { class: 'encabezado-form' }, h('h2', null, area.nombre),
-          h('span', { class: 'pastilla ' + (a.cupo_extra ? 'extra' : 'abierto') }, textoEstado(a))),
+          h('span', { class: 'pastilla ' + (a.cupo_extra ? 'extra' : 'abierto') }, area.rmc ? 'Todas las áreas' : textoEstado(a))),
+        area.rmc ? h('div', { class: 'aviso alerta', role: 'note' }, h('strong', null, 'Importante'), ADVERTENCIA_RMC) : null,
         h('p', { class: 'nota-oblig' }, area.clave === 'emergencia'
           ? 'En Emergencia solo son obligatorias las preguntas sin la marca "opcional".'
-          : 'Todas las preguntas son obligatorias.'),
+          : area.rmc ? 'Todas las preguntas son obligatorias, salvo las marcadas como opcionales.' : 'Todas las preguntas son obligatorias.'),
         rejilla),
       cajaError,
       btn);
@@ -319,6 +375,9 @@
   }
 
   function construirCampo(c, n, area) {
+    if (c.tipo === 'seccion') {
+      return h('div', { class: 'campo ancho seccion-form', id: 'campo-' + c.k }, h('h3', null, c.t), c.texto ? h('p', null, c.texto) : null);
+    }
     const F = E.form;
     const id = 'in-' + c.k;
     const opcional = !obligatorio(area, c.k);
@@ -336,6 +395,8 @@
             h('input', { type: 'radio', name: c.k, value: o, checked: F.valores[c.k] === o, onchange: function () { poner(o); if (c.k === 'estudio') aplicarCondiciones(area); } }), o);
         }));
       agregar(caja, [h('div', { class: 'etq', id: 'etq-' + c.k }, etiqueta), control]);
+    } else if (c.tipo === 'combo') {
+      agregar(caja, [h('label', { for: id, id: 'etq-' + c.k }, etiqueta), buscadorServicio(id, poner)]);
     } else if (c.tipo === 'select') {
       control = h('select', { id: id, onchange: function (ev) { poner(ev.target.value); } },
         h('option', { value: '' }, 'Seleccione…'),
@@ -350,7 +411,7 @@
       agregar(caja, [h('label', { for: id }, etiqueta), control]);
     } else if (c.tipo === 'numero' || c.tipo === 'decimal' || c.tipo === 'telefono') {
       // Sin "maxlength": el filtro de abajo recorta, y así se puede pegar un número con espacios o guiones.
-      control = h('input', { id: id, type: 'text', inputmode: c.tipo === 'decimal' ? 'decimal' : 'numeric', value: F.valores[c.k] || '',
+      control = h('input', { id: id, type: 'text', inputmode: c.tipo === 'decimal' ? 'decimal' : c.internacional ? 'tel' : 'numeric', value: F.valores[c.k] || '',
         placeholder: c.tipo === 'telefono' ? '0000-0000' : '',
         oninput: function (ev) {
           const el = ev.target;
@@ -358,7 +419,9 @@
           if (c.tipo === 'decimal') {
             v = el.value.replace(',', '.').replace(/[^\d.]/g, '');
             const p = v.split('.');
-            v = p[0].slice(0, 3) + (p.length > 1 ? '.' + p[1].slice(0, 1) : '');
+            v = p[0].slice(0, 3) + (p.length > 1 ? '.' + p[1].slice(0, c.decimales || 1) : '');
+          } else if (c.internacional) {
+            v = formatoTelefono(el.value);
           } else if (c.tipo === 'telefono') {
             const d = el.value.replace(/\D/g, '').slice(0, 8);
             v = d.length > 4 ? d.slice(0, 4) + '-' + d.slice(4) : d;
@@ -376,9 +439,12 @@
         presion: { partes: [3, 3], sep: '/', une: '/', ph: ['Sist.', 'Diast.'], aria: ['Presión sistólica', 'Presión diastólica'] } }[c.tipo];
       const previo = String(F.valores[c.k] || '').split(def.une);
       const entradas = [];
+      const calculo = area.rmc && c.tipo === 'fecha' ? h('div', { class: 'calculo', 'aria-live': 'polite' }) : null;
+      const mostrarEdad = function () { if (calculo) { const e = textoEdad(edadDe(F.valores[c.k])); calculo.textContent = e ? 'Edad: ' + e : ''; } };
       const actualizar = function () {
         const partes = entradas.map(function (x) { return x.value; });
         poner(partes.some(Boolean) ? partes.join(def.une) : '');
+        mostrarEdad();
       };
       def.partes.forEach(function (largo, i) {
         const inp = h('input', { type: 'text', inputmode: 'numeric', maxlength: largo, class: 'seg-' + largo, placeholder: def.ph[i],
@@ -397,7 +463,8 @@
       });
       const grupo = h('div', { class: 'segmentos', role: 'group', 'aria-labelledby': 'etq-' + c.k });
       entradas.forEach(function (inp, i) { if (i) grupo.appendChild(h('span', { class: 'sep', 'aria-hidden': 'true' }, def.sep)); grupo.appendChild(inp); });
-      agregar(caja, [h('div', { class: 'etq', id: 'etq-' + c.k }, etiqueta), grupo]);
+      mostrarEdad();
+      agregar(caja, [h('div', { class: 'etq', id: 'etq-' + c.k }, etiqueta), grupo, calculo]);
     } else if (c.tipo === 'archivo') {
       const zona = h('div', { class: 'zona' });
       const pintarZona = function () {
@@ -423,19 +490,135 @@
           agregar(zona, [
             arch.vista ? h('img', { class: 'mini', src: arch.vista, alt: 'Vista previa' }) : h('div', { class: 'mini' }, 'PDF'),
             h('div', { class: 'info' }, h('b', null, arch.nombre), h('span', null, tamano(arch.blob.size) + (arch.editada ? ' · editada' : ''))),
-            h('div', { class: 'botones-archivo' }, editar, h('label', { class: 'btn', for: id }, 'Cambiar')), entrada]);
+            h('div', { class: 'botones-archivo' }, editar, h('label', { class: 'btn', for: id }, 'Cambiar'),
+              c.opcional ? h('button', { type: 'button', class: 'btn', onclick: function () { delete F.archivos[c.k]; marcarSucio(); pintarZona(); } }, 'Quitar') : null), entrada]);
         } else {
           agregar(zona, [h('div', { class: 'info' }, h('b', null, 'Ningún archivo seleccionado'), h('span', null, 'JPG, JPEG, PNG o PDF · máximo 8 MB')),
             h('label', { class: 'btn', for: id }, 'Cargar archivo'), entrada]);
         }
       };
       pintarZona();
-      agregar(caja, [h('div', { class: 'etq' }, etiqueta), zona]);
+      agregar(caja, [h('div', { class: 'etq' }, etiqueta),
+        c.descarga ? h('a', { class: 'btn descarga', href: HOJA_SEGURIDAD, download: 'Hoja de seguridad - resonancia magnetica.pdf', target: '_blank', rel: 'noopener' },
+          h('span', { 'aria-hidden': 'true' }, '⬇'), c.descarga) : null, zona]);
     }
     if (c.ayuda) caja.appendChild(h('div', { class: 'ayuda' }, c.ayuda));
     caja.appendChild(msg);
     if (F.errores[c.k]) { caja.classList.add('mal'); msg.textContent = F.errores[c.k]; }
     return caja;
+  }
+
+
+  /* ---------- resonancia: buscador de servicio, edad y teléfonos (iguales a los del formulario de periféricos) ---------- */
+  function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+  /** "7123-4567" para El Salvador; "+504 9873-7544" (o el número con +) para otros países. */
+  function formatoTelefono(valor) {
+    const internacional = /^\s*\+/.test(valor);
+    let d = valor.replace(/\D/g, '');
+    if (internacional && !(d.slice(0, 3) === '503' && d.length === 11)) return '+' + d.slice(0, 15);
+    if (d.length > 8 && d.slice(0, 3) === '503') d = d.slice(3); // pegado con código de país
+    d = d.slice(0, 8);
+    return d.length > 4 ? d.slice(0, 4) + '-' + d.slice(4) : d;
+  }
+  /** Edad a partir de DD/MM/AAAA: {anios, meses, dias} o null si la fecha no es válida o es futura. */
+  function edadDe(s) {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(s || ''));
+    if (!m) return null;
+    const d = Number(m[1]), mes = Number(m[2]), a = Number(m[3]);
+    if (a < 1900 || mes < 1 || mes > 12 || d < 1 || d > new Date(a, mes, 0).getDate()) return null;
+    const nac = new Date(a, mes - 1, d), hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    if (nac > hoy) return null;
+    let meses = (hoy.getFullYear() - a) * 12 + (hoy.getMonth() - (mes - 1));
+    if (hoy.getDate() < d) meses--;
+    return { anios: Math.floor(meses / 12), meses: meses, dias: Math.round((hoy - nac) / 86400000) };
+  }
+  function textoEdad(e) {
+    if (!e) return '';
+    if (e.anios >= 2) return e.anios + ' años';
+    if (e.anios === 1) return '1 año (' + e.meses + ' meses)';
+    if (e.meses >= 1) return e.meses === 1 ? '1 mes' : e.meses + ' meses';
+    return e.dias === 1 ? '1 día' : e.dias + ' días';
+  }
+  function buscadorServicio(id, poner) {
+    const F = E.form;
+    const idLista = 'lista-servicio';
+    const input = h('input', { id: id, type: 'text', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': idLista, 'aria-autocomplete': 'list',
+      autocomplete: 'off', spellcheck: 'false', placeholder: 'Escriba para buscar…', value: F.valores.servicio || '' });
+    const lista = h('ul', { id: idLista, role: 'listbox', class: 'combo-lista', hidden: true, 'aria-label': 'Servicios' });
+    const btn = h('button', { type: 'button', class: 'combo-btn', tabindex: '-1', 'aria-label': 'Mostrar todos los servicios' }, '▾');
+    let visibles = [], activo = -1;
+
+    const resaltar = function (texto, palabras) {
+      if (!palabras.length) return texto;
+      const n = norm(texto);
+      const marcas = new Array(texto.length).fill(false);
+      palabras.forEach(function (p) { let i = n.indexOf(p); while (i >= 0) { for (let j = i; j < i + p.length; j++) marcas[j] = true; i = n.indexOf(p, i + p.length); } });
+      const partes = [];
+      let i = 0;
+      while (i < texto.length) {
+        let j = i;
+        while (j < texto.length && marcas[j] === marcas[i]) j++;
+        partes.push(marcas[i] ? h('mark', null, texto.slice(i, j)) : texto.slice(i, j));
+        i = j;
+      }
+      return partes;
+    };
+    const abrir = function (todos) {
+      const q = todos ? '' : norm(input.value).trim();
+      const palabras = q ? q.split(/\s+/) : [];
+      visibles = SERVICIOS_RMC.filter(function (x) { const n = norm(x.busca); return palabras.every(function (p) { return n.indexOf(p) >= 0; }); });
+      lista.textContent = '';
+      activo = visibles.map(function (x) { return x.v; }).indexOf(F.valores.servicio);
+      if (!visibles.length) lista.appendChild(h('li', { class: 'nada', role: 'option', 'aria-disabled': 'true' }, 'No se encontró ningún servicio con ese texto.'));
+      visibles.forEach(function (x, i) {
+        lista.appendChild(h('li', { id: 'serv-' + i, role: 'option', class: x.v === F.valores.servicio ? 'elegido' : '', 'aria-selected': String(i === activo),
+          onpointerdown: function (ev) { ev.preventDefault(); elegir(x.v); } }, h('span', null, resaltar(x.v, palabras)), h('small', null, resaltar(x.area, palabras))));
+      });
+      lista.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+      marcarActivo();
+    };
+    const cerrar = function () { lista.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
+    const marcarActivo = function () {
+      Array.prototype.forEach.call(lista.children, function (li, i) { li.setAttribute('aria-selected', String(i === activo)); });
+      if (activo >= 0 && lista.children[activo]) {
+        input.setAttribute('aria-activedescendant', 'serv-' + activo);
+        lista.children[activo].scrollIntoView({ block: 'nearest' });
+      } else input.removeAttribute('aria-activedescendant');
+    };
+    const elegir = function (x) { input.value = x; poner(x); cerrar(); };
+
+    input.addEventListener('focus', function () {
+      if (window.matchMedia('(max-width: 640px)').matches) setTimeout(function () { input.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 250);
+      abrir(input.value === F.valores.servicio);
+    });
+    input.addEventListener('click', function () { if (lista.hidden) abrir(input.value === F.valores.servicio); });
+    input.addEventListener('input', function () {
+      if (input.value !== F.valores.servicio) poner('');
+      abrir(false);
+    });
+    input.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        if (lista.hidden) { abrir(false); return; }
+        if (!visibles.length) return;
+        activo = ev.key === 'ArrowDown' ? Math.min(visibles.length - 1, activo + 1) : Math.max(0, activo - 1);
+        marcarActivo();
+      } else if (ev.key === 'Enter') {
+        if (!lista.hidden && visibles.length) { ev.preventDefault(); elegir(visibles[activo >= 0 ? activo : 0].v); }
+      } else if (ev.key === 'Escape') { cerrar(); }
+    });
+    input.addEventListener('blur', function () {
+      cerrar();
+      if (!F.valores.servicio) {
+        const exacto = SERVICIOS_RMC.filter(function (x) { return norm(x.v) === norm(input.value.trim()); })[0];
+        if (exacto) elegir(exacto.v);
+      }
+    });
+    btn.addEventListener('pointerdown', function (ev) { ev.preventDefault(); });
+    btn.addEventListener('click', function () { if (lista.hidden) { input.focus(); abrir(true); } else cerrar(); });
+    return h('div', { class: 'combo' }, input, btn, lista);
   }
 
   function ponerError(k, texto) {
@@ -678,8 +861,10 @@
   function validar(area, campos) {
     const F = E.form, v = F.valores, err = {};
     campos.forEach(function (c) {
+      if (c.tipo === 'seccion') return;
       const valor = c.tipo === 'archivo' ? F.archivos[c.k] : String(v[c.k] || '').trim();
-      if (!valor) { if (obligatorio(area, c.k)) err[c.k] = c.tipo === 'archivo' ? 'Cargue el archivo.' : 'Esta pregunta es obligatoria.'; return; }
+      if (!valor) { if (obligatorio(area, c.k)) err[c.k] = c.tipo === 'archivo' ? 'Cargue el archivo.'
+        : c.tipo === 'combo' && String((document.getElementById('in-' + c.k) || {}).value || '').trim() ? 'Elija un servicio de la lista.' : 'Esta pregunta es obligatoria.'; return; }
       if (c.k === 'nombre' && valor.length < 3) err[c.k] = 'Escriba el nombre completo.';
       if (c.k === 'medico' && valor.length < 3) err[c.k] = 'Escriba el nombre del médico.';
       if (c.k === 'expediente' && !/^\d{1,6}-\d{2}$/.test(valor)) err[c.k] = 'Complete el número y los 2 dígitos del año.';
@@ -688,7 +873,11 @@
       if (c.k === 'peso' && !(Number(valor) >= 2 && Number(valor) <= 400)) err[c.k] = 'Escriba el peso en kg (2 a 400).';
       if (c.k === 'altura' && !(Number(valor) >= 40 && Number(valor) <= 250)) err[c.k] = 'Escriba la altura en centímetros (40 a 250).';
       if (c.k === 'presion' && !/^\d{2,3}\/\d{2,3}$/.test(valor)) err[c.k] = 'Complete sistólica y diastólica.';
-      if (c.k === 'contacto' && valor.replace(/\D/g, '').length !== 8) err[c.k] = 'El número debe tener 8 dígitos.';
+      if (area.rmc && c.k === 'talla' && !(Number(valor) >= 20 && Number(valor) <= 250)) err[c.k] = 'Escriba la talla en centímetros (20 a 250).';
+      if (area.rmc && c.tipo === 'telefono') {
+        const d = valor.replace(/\D/g, '');
+        if (valor.charAt(0) === '+' ? d.length < 9 : d.length !== 8) err[c.k] = 'Escriba 8 dígitos, o el código de país con + si no es de El Salvador.';
+      } else if (c.k === 'contacto' && valor.replace(/\D/g, '').length !== 8) err[c.k] = 'El número debe tener 8 dígitos.';
     });
     return err;
   }
@@ -708,20 +897,28 @@
       if (primero) { primero.scrollIntoView({ behavior: 'smooth', block: 'center' }); const foco = primero.querySelector('input,select,textarea'); if (foco) foco.focus({ preventScroll: true }); }
       return;
     }
+    if (area.rmc) {
+      const suma = campos.reduce(function (s, c) { return s + (F.archivos[c.k] ? F.archivos[c.k].blob.size : 0); }, 0);
+      if (suma > MAX_TOTAL_RM) {
+        cajaError.appendChild(h('div', { class: 'aviso error', role: 'alert' }, h('strong', null, 'Los archivos pesan demasiado'),
+          'Suman ' + tamano(suma) + ' y el máximo por solicitud es 30 MB. Use fotos en lugar de PDF escaneados muy pesados.'));
+        return;
+      }
+    }
     const capa = h('div', { class: 'capa', role: 'status' }, h('div', { class: 'caja' }, h('div', { class: 'giro' }),
       h('strong', null, 'Enviando solicitud…'), h('p', { style: 'margin:6px 0 0;color:#51606f;font-size:14px' }, 'No cierre esta pantalla.')));
     document.body.appendChild(capa);
     btn.disabled = true;
     try {
       const datos = {};
-      campos.forEach(function (c) { if (c.tipo !== 'archivo') datos[c.k] = String(F.valores[c.k] || '').trim(); });
+      campos.forEach(function (c) { if (c.tipo !== 'archivo' && c.tipo !== 'seccion') datos[c.k] = String(F.valores[c.k] || '').trim(); });
       const cuerpo = { area: area.clave, datos: datos, id_cliente: F.idCliente, codigo: F.codigo || '' };
-      for (const k of ['ekg', 'rx']) {
+      for (const k of campos.filter(function (c) { return c.tipo === 'archivo'; }).map(function (c) { return c.k; })) {
         if (F.archivos[k]) cuerpo[k] = { nombre: F.archivos[k].nombre, b64: (await leerDataUrl(F.archivos[k].blob)).split(',')[1] };
       }
       const r = await api('enviar', cuerpo);
       if (F.codigo) recordar('codigo_' + area.clave, F.codigo);
-      F.enviado = { id: r.id, estudio: datos.estudio, prioridad: datos.prioridad, nombre: datos.nombre };
+      F.enviado = { id: r.id, area: r.area || '', servicio: datos.servicio, contacto: datos.contacto, estudio: area.rmc ? RMC.nombre : datos.estudio, prioridad: datos.prioridad, nombre: datos.nombre };
       F.sucio = false;
       capa.remove();
       pintar();
@@ -747,9 +944,10 @@
       h('div', { class: 'check', 'aria-hidden': 'true' }, '✓'),
       h('h2', null, 'Solicitud enviada'),
       h('p', { style: 'margin:0;color:#51606f' }, 'El Servicio de Cardiología ya la tiene en su censo.'),
+      area.rmc ? h('div', { class: 'aviso-rmc', role: 'status' }, AVISO_RMC, x.contacto ? h('span', null, 'Número proporcionado: ', h('b', null, x.contacto)) : null) : null,
       h('div', { class: 'folio' }, x.id),
       h('div', { style: 'color:#51606f;font-size:14px' }, 'Número de solicitud'),
-      h('dl', null, h('dt', null, 'Área'), h('dd', null, area.nombre), h('dt', null, 'Estudio'), h('dd', null, x.estudio),
+      h('dl', null, h('dt', null, 'Área'), h('dd', null, area.rmc ? x.area : area.nombre), area.rmc ? [h('dt', null, 'Servicio'), h('dd', null, x.servicio)] : null, h('dt', null, 'Estudio'), h('dd', null, x.estudio),
         h('dt', null, 'Prioridad'), h('dd', null, x.prioridad), h('dt', null, 'Paciente'), h('dd', null, x.nombre)),
       h('div', { class: 'acciones' },
         h('button', { class: 'btn', onclick: function () { E.form = null; location.hash = '#/'; } }, 'Volver al inicio'),

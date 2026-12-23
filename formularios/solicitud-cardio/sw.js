@@ -1,7 +1,7 @@
 // Service worker: guarda la "cáscara" de la app para que abra aunque la conexión falle.
 // Nunca guarda solicitudes ni datos de pacientes: solo los archivos de la propia app.
 const PREFIJO = 'sicf-solicitud-cardio-';   // solo borra sus propias copias: todas las apps comparten este dominio
-const CACHE = PREFIJO + 'v1';
+const CACHE = PREFIJO + 'v2';
 const ARCHIVOS = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

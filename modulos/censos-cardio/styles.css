@@ -276,3 +276,8 @@ table.cruce tfoot td, table.cruce td.tot, table.cruce th.tot { font-weight: 700;
   .comentario select { max-width: none; flex: 1 1 100%; }
 }
 @media print { .marcar-caja { display: block; } }
+
+/* Cita de la resonancia magnética cardiaca */
+table.censo td.c-cita-rm { min-width: 130px; }
+table.censo td.c-cita-rm .chip { margin-top: 3px; }
+@media (max-width: 800px) { table.censo td.sin-cita-rm { display: none; } }
